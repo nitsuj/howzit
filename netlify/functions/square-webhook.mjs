@@ -234,17 +234,67 @@ export default async function (req) {
     return json(200, { ignored: true });
   }
 
-  // A refund or later refund-related payment update is not a new order.
-  if (Number(payment.refunded_money && payment.refunded_money.amount || 0) > 0) {
-    return json(200, { ignored: true, reason: 'Refunded payment update' });
-  }
-
   const mugClubPrefix = 'HOWZIT-MUG-CLUB-2027:';
   if (String(payment.note || '').startsWith(mugClubPrefix)) {
     const token = process.env.SQUARE_ACCESS_TOKEN;
     if (!token) return json(500, { error: 'Square access token is not configured' });
     const signupId = String(payment.note).slice(mugClubPrefix.length).trim();
-    if (!/^[0-9a-f-]{36}$/i.test(signupId) || Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
+    if (!/^[0-9a-f-]{36}$/i.test(signupId)) {
+      return json(200, { ignored: true, reason: 'Invalid Mug Club signup reference' });
+    }
+
+    // A full refund of the $5 deposit is the cancellation signal. Reverse the
+    // membership side effects too, so a refunded test signup cannot retain a
+    // slot or a card that the January charge function could use.
+    const refundedCents = Number(payment.refunded_money && payment.refunded_money.amount || 0);
+    const paidCents = Number(payment.amount_money && payment.amount_money.amount || 0);
+    if (refundedCents >= 500 && paidCents === 500) {
+      try {
+        const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
+        const memberKey = 'member/' + signupId;
+        const raw = await store.get(memberKey);
+        if (!raw) return json(200, { ignored: true, reason: 'Mug Club signup record not found' });
+        const member = JSON.parse(raw);
+
+        // Only reverse an enrolled-but-not-yet-charged member. Never undo a
+        // completed annual membership as a side effect of refunding its deposit.
+        if (member.status === 'refunded') return json(200, { ok: true, alreadyProcessed: true });
+        if (member.status !== 'paid' || member.annualChargePaymentId) {
+          return json(200, { ignored: true, reason: 'Refund received; no active uncharged membership to reverse' });
+        }
+
+        if (member.cardId) {
+          await mugClubSquare('/v2/cards/' + encodeURIComponent(member.cardId), token, {
+            method: 'DELETE'
+          });
+        }
+
+        if (member.slot) {
+          const slotKey = 'slot/' + String(member.slot).padStart(2, '0');
+          const slotOwner = await store.get(slotKey);
+          if (slotOwner === signupId) await store.delete(slotKey);
+        }
+
+        member.status = 'refunded';
+        member.cardId = null;
+        member.cardLast4 = null;
+        member.cardBrand = null;
+        member.refundedAt = new Date().toISOString();
+        member.updatedAt = member.refundedAt;
+        await store.set(memberKey, JSON.stringify(member));
+        console.log('Mug Club refunded signup fully reversed', { signupId, paymentId: payment.id });
+        return json(200, { ok: true, mugClub: true, refunded: true, membershipReversed: true });
+      } catch (error) {
+        console.error('Mug Club refund cleanup failed', { signupId, paymentId: payment.id, message: error.message, errors: error.errors || [] });
+        return json(500, { error: 'Mug Club refund cleanup failed; Square will retry the webhook' });
+      }
+    }
+
+    if (refundedCents > 0) {
+      return json(200, { ignored: true, reason: 'Partial refund does not cancel Mug Club membership' });
+    }
+
+    if (Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
         payment.source_type !== 'CARD' || !payment.card_details || payment.card_details.entry_method === 'ON_FILE') {
       return json(200, { ignored: true, reason: 'Not an eligible Mug Club card deposit' });
     }
@@ -361,6 +411,11 @@ export default async function (req) {
       console.error('Mug Club payment webhook failed', { signupId, paymentId: payment.id, message: error.message, errors: error.errors || [] });
       return json(500, { error: 'Mug Club payment processing failed' });
     }
+  }
+
+  // Refund updates for other payment types are not new orders.
+  if (Number(payment.refunded_money && payment.refunded_money.amount || 0) > 0) {
+    return json(200, { ignored: true, reason: 'Refunded payment update' });
   }
 
   if (!String(payment.note || '').startsWith('Howzit website merch:')) {
