@@ -27,8 +27,9 @@ async function square(path, body) {
   }
   return data;
 }
-async function getStore() {
+async function getStore(event) {
   const blobs = await import('@netlify/blobs');
+  blobs.connectLambda(event);
   return blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
 }
 async function notify(subject, text) {
@@ -48,7 +49,7 @@ async function notify(subject, text) {
 
 exports.config = { schedule: '0 10 1-7 1 *' };
 
-exports.handler = async function () {
+exports.handler = async function (event) {
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
     console.error('Mug Club scheduled charge skipped: Square is not configured.');
     return { statusCode: 503, body: 'Square is not configured' };
@@ -58,7 +59,7 @@ exports.handler = async function () {
   }).format(new Date());
   if (!todayHawaii.startsWith('2027-01-')) return { statusCode: 200, body: 'Outside the 2027 charge window' };
 
-  const store = await getStore();
+  const store = await getStore(event);
   const listing = await store.list({ prefix: 'member/' });
   let processed = 0;
   for (const entry of listing.blobs || []) {
