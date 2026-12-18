@@ -1,9 +1,12 @@
 const crypto = require('crypto');
 const fetch = require('node-fetch');
 
-const API = process.env.SQUARE_ENVIRONMENT === 'sandbox'
+const MUG_CLUB_ENV = String(process.env.MUG_CLUB_SQUARE_ENVIRONMENT || process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
+const API = MUG_CLUB_ENV === 'sandbox'
   ? 'https://connect.squareupsandbox.com'
   : 'https://connect.squareup.com';
+const SQUARE_TOKEN = process.env.MUG_CLUB_SQUARE_ACCESS_TOKEN || process.env.SQUARE_ACCESS_TOKEN;
+const SQUARE_LOCATION = process.env.MUG_CLUB_SQUARE_LOCATION_ID || process.env.SQUARE_LOCATION_ID;
 const VERSION = '2026-12-16';
 const STORE_NAME = 'howzit-mug-club';
 const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
@@ -15,7 +18,7 @@ function clean(value) { return String(value == null ? '' : value).trim(); }
 async function square(path, body) {
   const response = await fetch(API + path, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + process.env.SQUARE_ACCESS_TOKEN, 'Content-Type': 'application/json', 'Square-Version': VERSION },
+    headers: { Authorization: 'Bearer ' + SQUARE_TOKEN, 'Content-Type': 'application/json', 'Square-Version': VERSION },
     body: JSON.stringify(body)
   });
   const data = await response.json().catch(function () { return {}; });
@@ -34,7 +37,8 @@ async function getStore() {
 
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed' });
-  if (!process.env.SQUARE_ACCESS_TOKEN || !process.env.SQUARE_LOCATION_ID) return json(503, { error: 'Payment processing is not configured yet.' });
+  if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Mug Club Square credentials are not configured yet.' });
+  if (MUG_CLUB_ENV !== 'sandbox' && process.env.MUG_CLUB_LIVE_SIGNUPS !== 'true') return json(503, { error: 'Mug Club checkout is in test mode and is not accepting live payments yet.' });
 
   let body;
   try { body = JSON.parse(event.body || '{}'); } catch (error) { return json(400, { error: 'Invalid signup request.' }); }
@@ -84,7 +88,7 @@ exports.handler = async function (event) {
       quick_pay: {
         name: 'Howzit 2027 Mug Club — $5 Deposit',
         price_money: { amount: 500, currency: 'USD' },
-        location_id: process.env.SQUARE_LOCATION_ID
+        location_id: SQUARE_LOCATION
       },
       checkout_options: {
         allow_tipping: false,
