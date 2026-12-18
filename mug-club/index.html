@@ -97,7 +97,7 @@
       <div class="success" id="success" role="status">
         <div class="eyebrow">Aloha!</div>
         <h2>You're in.</h2>
-        <p>Your $5 deposit has been received and your Mug Club entry is recorded. We’ll email you with confirmation and charge the remaining $495 plus applicable taxes one time on January 1, 2027.</p>
+        <p>Your $5 deposit has been received and your Mug Club entry is recorded. Square has your remaining $495 balance plus applicable GET scheduled for a one-time automatic payment on January 1, 2027. Square will email your payment receipt.</p>
         <p><a class="back" href="/">Back to Howzit Brewing</a></p>
       </div>
     </section>
@@ -124,11 +124,11 @@
         try {
           const response = await fetch('/.netlify/functions/mug-club-status?signupId=' + encodeURIComponent(signupId), { cache: 'no-store' });
           const result = await response.json();
-          if (response.ok && result.status === 'paid') {
-            showReturnState('Your $5 deposit has been received and your Mug Club place is confirmed. We’ll email your confirmation and charge the remaining $495 plus applicable taxes one time on January 1, 2027.', "You're in.");
+          if (response.ok && ['invoice_scheduled', 'complete'].includes(result.status)) {
+            showReturnState(result.message || 'Your Mug Club signup is confirmed. Square has your remaining balance scheduled for one-time automatic payment on January 1, 2027.', "You're in.");
             return;
           }
-          if (response.ok && ['payment_failed', 'card_save_failed', 'sold_out', 'refunded'].includes(result.status)) {
+          if (response.ok && ['invoice_setup_failed', 'invoice_charge_failed', 'invoice_partially_paid', 'refund_needs_review', 'payment_failed', 'card_save_failed', 'sold_out', 'refunded'].includes(result.status)) {
             showReturnState(result.message || 'We could not complete your Mug Club signup. Please contact Howzit before trying again.', 'Not quite yet.');
             return;
           }
