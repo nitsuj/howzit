@@ -48,12 +48,12 @@ export const config = { schedule: '0 10 1-7 1 *' };
 export default async function (req) {
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
     console.error('Mug Club scheduled charge skipped: Square is not configured.');
-    return { statusCode: 503, body: 'Square is not configured' };
+    return;
   }
   const todayHawaii = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Pacific/Honolulu', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
-  if (!todayHawaii.startsWith('2027-01-')) return { statusCode: 200, body: 'Outside the 2027 charge window' };
+  if (!todayHawaii.startsWith('2027-01-')) return;
 
   const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
   const listing = await store.list({ prefix: 'member/' });
@@ -147,5 +147,5 @@ export default async function (req) {
       ].join('\n'));
     }
   }
-  return { statusCode: 200, body: 'Mug Club charges processed: ' + processed };
+  console.log('Mug Club charges processed:', processed);
 }
