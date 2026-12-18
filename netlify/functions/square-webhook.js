@@ -253,6 +253,7 @@ exports.handler = async function (event) {
     }
     try {
       const blobs = await import('@netlify/blobs');
+      blobs.connectLambda(event);
       const store = blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
       const memberKey = 'member/' + signupId;
       const raw = await store.get(memberKey);
