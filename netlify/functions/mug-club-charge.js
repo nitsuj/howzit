@@ -1,15 +1,18 @@
 const fetch = require('node-fetch');
 
-const API = process.env.SQUARE_ENVIRONMENT === 'sandbox'
+const MUG_CLUB_ENV = String(process.env.MUG_CLUB_SQUARE_ENVIRONMENT || process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
+const API = MUG_CLUB_ENV === 'sandbox'
   ? 'https://connect.squareupsandbox.com'
   : 'https://connect.squareup.com';
+const SQUARE_TOKEN = process.env.MUG_CLUB_SQUARE_ACCESS_TOKEN || process.env.SQUARE_ACCESS_TOKEN;
+const SQUARE_LOCATION = process.env.MUG_CLUB_SQUARE_LOCATION_ID || process.env.SQUARE_LOCATION_ID;
 const VERSION = '2026-12-16';
 
 async function square(path, body) {
   const response = await fetch(API + path, {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ' + process.env.SQUARE_ACCESS_TOKEN,
+      Authorization: 'Bearer ' + SQUARE_TOKEN,
       'Content-Type': 'application/json',
       'Square-Version': VERSION
     },
@@ -46,7 +49,7 @@ async function notify(subject, text) {
 exports.config = { schedule: '0 10 1-7 1 *' };
 
 exports.handler = async function () {
-  if (!process.env.SQUARE_ACCESS_TOKEN || !process.env.SQUARE_LOCATION_ID) {
+  if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
     console.error('Mug Club scheduled charge skipped: Square is not configured.');
     return { statusCode: 503, body: 'Square is not configured' };
   }
@@ -69,7 +72,7 @@ exports.handler = async function () {
       const orderResult = await square('/v2/orders', {
         idempotency_key: 'mco-' + member.signupId.replace(/-/g, '') + todayHawaii.replace(/-/g, ''),
         order: {
-          location_id: process.env.SQUARE_LOCATION_ID,
+          location_id: SQUARE_LOCATION,
           customer_id: member.customerId,
           reference_id: 'HOWZIT-MUG-CLUB-2027-' + member.signupId.slice(0, 8),
           line_items: [{
