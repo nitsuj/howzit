@@ -53,13 +53,17 @@ exports.handler = async function (event) {
   if (firstName.length > 80 || lastName.length > 80 || email.length > 180) return json(400, { error: 'Some signup information is too long.' });
   if (clean(body.website)) return json(200, { ok: true });
 
-  const store = await getStore();
+  let store = null;
   const key = 'member/' + signupId;
-  const existingText = await store.get(key);
-  if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.' });
-
-  let stage = 'creating Square customer';
+  let stage = 'initializing signup storage';
   try {
+    store = await getStore();
+
+    stage = 'checking for an existing signup';
+    const existingText = await store.get(key);
+    if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.' });
+
+    stage = 'creating Square customer';
     const customerResult = await square('/v2/customers', {
       idempotency_key: 'mcc-' + signupId.replace(/-/g, ''),
       given_name: firstName,
@@ -80,6 +84,8 @@ exports.handler = async function (event) {
       consentedAt: new Date().toISOString(),
       consent: true
     };
+
+    stage = 'saving the signup record';
     const saved = await store.set(key, JSON.stringify(record), { onlyIfNew: true });
     if (!saved.modified) return json(409, { error: 'This signup has already been started. Please try your original checkout.' });
 
@@ -112,6 +118,7 @@ exports.handler = async function (event) {
     record.paymentLinkId = paymentLink.id || null;
     record.paymentOrderId = paymentLink.order_id || null;
     record.checkoutCreatedAt = new Date().toISOString();
+    stage = 'saving the Square checkout details';
     await store.set(key, JSON.stringify(record));
     return json(200, { ok: true, checkoutUrl: checkoutUrl });
   } catch (error) {
@@ -119,13 +126,21 @@ exports.handler = async function (event) {
       return [item.category, item.code, item.detail].filter(Boolean).join(' / ');
     }).filter(Boolean);
     console.error('Mug Club hosted checkout creation failed', { signupId, stage, message: error.message, status: error.status || null, errors: error.errors || [] });
-    const currentText = await store.get(key);
-    if (currentText) {
-      const current = JSON.parse(currentText);
-      current.status = 'checkout_creation_failed';
-      current.updatedAt = new Date().toISOString();
-      await store.set(key, JSON.stringify(current));
+    if (store) {
+      try {
+        const currentText = await store.get(key);
+        if (currentText) {
+          const current = JSON.parse(currentText);
+          current.status = 'checkout_creation_failed';
+          current.updatedAt = new Date().toISOString();
+          await store.set(key, JSON.stringify(current));
+        }
+      } catch (cleanupError) {
+        console.error('Mug Club signup cleanup failed', { signupId, message: cleanupError.message });
+      }
     }
-    return json(502, { error: 'Checkout failed while ' + stage + (squareDetails.length ? ': ' + squareDetails.join('; ') : '. Please check the Netlify function log for the underlying error.') });
+    return json(502, {
+      error: 'Checkout failed while ' + stage + ': ' + (squareDetails.length ? squareDetails.join('; ') : (error.message || 'Unknown error'))
+    });
   }
 };
