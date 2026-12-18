@@ -1,5 +1,5 @@
-const crypto = require('crypto');
-const fetch = require('node-fetch');
+import fetch from 'node-fetch';
+import { getStore } from '@netlify/blobs';
 
 const SQUARE_ENV = String(process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
 const API = SQUARE_ENV === 'sandbox'
@@ -12,7 +12,7 @@ const STORE_NAME = 'howzit-mug-club';
 const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
 
 function json(statusCode, body) {
-  return { statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(body) };
+  return new Response(JSON.stringify(body), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 function clean(value) { return String(value == null ? '' : value).trim(); }
 async function square(path, body) {
@@ -30,18 +30,12 @@ async function square(path, body) {
   }
   return data;
 }
-async function getStore(event) {
-  const blobs = await import('@netlify/blobs');
-  blobs.connectLambda(event);
-  return blobs.getStore({ name: STORE_NAME, consistency: 'strong' });
-}
-
-exports.handler = async function (event) {
-  if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed' });
+export default async function (req) {
+  if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Mug Club Square credentials are not configured yet.' });
 
   let body;
-  try { body = JSON.parse(event.body || '{}'); } catch (error) { return json(400, { error: 'Invalid signup request.' }); }
+  try { body = await req.json(); } catch (error) { return json(400, { error: 'Invalid signup request.' }); }
 
   const signupId = clean(body.signupId);
   const firstName = clean(body.firstName);
@@ -58,7 +52,7 @@ exports.handler = async function (event) {
   const key = 'member/' + signupId;
   let stage = 'initializing signup storage';
   try {
-    store = await getStore(event);
+    store = getStore({ name: STORE_NAME, consistency: 'strong' });
 
     stage = 'checking for an existing signup';
     const existingText = await store.get(key);
@@ -144,4 +138,4 @@ exports.handler = async function (event) {
       error: 'Checkout failed while ' + stage + ': ' + (squareDetails.length ? squareDetails.join('; ') : (error.message || 'Unknown error'))
     });
   }
-};
+}

@@ -1,4 +1,5 @@
-const fetch = require('node-fetch');
+import fetch from 'node-fetch';
+import { getStore } from '@netlify/blobs';
 
 const SQUARE_ENV = String(process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
 const API = SQUARE_ENV === 'sandbox'
@@ -27,11 +28,6 @@ async function square(path, body) {
   }
   return data;
 }
-async function getStore(event) {
-  const blobs = await import('@netlify/blobs');
-  blobs.connectLambda(event);
-  return blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
-}
 async function notify(subject, text) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return;
@@ -47,9 +43,9 @@ async function notify(subject, text) {
   });
 }
 
-exports.config = { schedule: '0 10 1-7 1 *' };
+export const config = { schedule: '0 10 1-7 1 *' };
 
-exports.handler = async function (event) {
+export default async function (req) {
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
     console.error('Mug Club scheduled charge skipped: Square is not configured.');
     return { statusCode: 503, body: 'Square is not configured' };
@@ -59,7 +55,7 @@ exports.handler = async function (event) {
   }).format(new Date());
   if (!todayHawaii.startsWith('2027-01-')) return { statusCode: 200, body: 'Outside the 2027 charge window' };
 
-  const store = await getStore(event);
+  const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
   const listing = await store.list({ prefix: 'member/' });
   let processed = 0;
   for (const entry of listing.blobs || []) {
@@ -152,4 +148,4 @@ exports.handler = async function (event) {
     }
   }
   return { statusCode: 200, body: 'Mug Club charges processed: ' + processed };
-};
+}

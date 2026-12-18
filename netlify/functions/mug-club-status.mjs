@@ -1,18 +1,14 @@
-async function getStore(event) {
-  const blobs = await import('@netlify/blobs');
-  blobs.connectLambda(event);
-  return blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
-}
+import { getStore } from '@netlify/blobs';
 function json(statusCode, body) {
-  return { statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(body) };
+  return new Response(JSON.stringify(body), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
-exports.handler = async function (event) {
-  if (event.httpMethod !== 'GET') return json(405, { error: 'Method not allowed' });
-  const query = event.queryStringParameters || {};
-  const signupId = String(query.signupId || '').trim();
+export default async function (req) {
+  if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
+  const query = new URL(req.url).searchParams;
+  const signupId = String(query.get('signupId') || '').trim();
   if (!/^[0-9a-f-]{36}$/i.test(signupId)) return json(400, { error: 'Invalid signup reference.' });
   try {
-    const store = await getStore(event);
+    const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
     const raw = await store.get('member/' + signupId);
     if (!raw) return json(404, { error: 'Signup not found.' });
     const member = JSON.parse(raw);
@@ -27,4 +23,4 @@ exports.handler = async function (event) {
     console.error('Mug Club status lookup failed', error);
     return json(503, { error: 'Signup status is temporarily unavailable.' });
   }
-};
+}

@@ -1,6 +1,8 @@
-const crypto = require('crypto');
-const fetch = require('node-fetch');
-const { square } = require('./_merch-square');
+import crypto from 'node:crypto';
+import fetch from 'node-fetch';
+import { getStore } from '@netlify/blobs';
+import merchSquare from './_merch-square.js';
+const { square } = merchSquare;
 
 async function mugClubSquare(path, token, options) {
   const environment = String(process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
@@ -33,19 +35,14 @@ const DEFAULT_RECIPIENTS = [
 ];
 
 function json(statusCode, body) {
-  return {
-    statusCode,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store'
-    },
-    body: JSON.stringify(body)
-  };
+  return new Response(JSON.stringify(body), {
+    status: statusCode,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+  });
 }
 
-function header(event, name) {
-  const headers = event.headers || {};
-  return headers[name] || headers[name.toLowerCase()] || headers[name.toUpperCase()] || '';
+function header(request, name) {
+  return request.headers.get(name) || '';
 }
 
 function isValidSquareSignature(rawBody, signature, signatureKey, notificationUrl) {
@@ -201,13 +198,13 @@ async function sendEmail(email, paymentId) {
   return data;
 }
 
-exports.handler = async function (event) {
-  if (event.httpMethod !== 'POST') {
+export default async function (req) {
+  if (req.method !== 'POST') {
     return json(405, { error: 'Method not allowed' });
   }
 
-  const rawBody = event.body || '';
-  const signature = header(event, 'x-square-hmacsha256-signature');
+  const rawBody = await req.text();
+  const signature = header(req, 'x-square-hmacsha256-signature');
   const signatureKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;
   const notificationUrl = process.env.SQUARE_WEBHOOK_NOTIFICATION_URL ||
     DEFAULT_NOTIFICATION_URL;
@@ -252,9 +249,7 @@ exports.handler = async function (event) {
       return json(200, { ignored: true, reason: 'Not an eligible Mug Club card deposit' });
     }
     try {
-      const blobs = await import('@netlify/blobs');
-      blobs.connectLambda(event);
-      const store = blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
+      const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
       const memberKey = 'member/' + signupId;
       const raw = await store.get(memberKey);
       if (!raw) return json(200, { ignored: true, reason: 'Mug Club signup record not found' });
@@ -413,4 +408,4 @@ exports.handler = async function (event) {
 
     return json(500, { error: 'Fulfillment alert failed' });
   }
-};
+}
