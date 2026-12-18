@@ -361,16 +361,56 @@ export default async function (req) {
         if (apiKey) {
           const from = process.env.MUG_CLUB_FROM_EMAIL || 'Howzit Mug Club <orders@notify.howzitbrewing.com>';
           const owner = process.env.MUG_CLUB_NOTIFY_EMAIL || 'nitsuj@gmail.com';
+          const memberText = [
+            'Aloha ' + member.firstName + ',',
+            '',
+            'Your $5 Howzit 2027 Mug Club deposit has been received. You have secured place ' + member.slot + ' of 15.',
+            '',
+            'The remaining $495 plus applicable taxes will be charged one time to your saved card on January 1, 2027. There is no automatic renewal.',
+            '',
+            'Mahalo,',
+            'Howzit Brewing'
+          ].join('\\n');
+          const memberHtml = [
+            '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;line-height:1.6">',
+            '<h1 style="font-size:24px;line-height:1.2;margin:0 0 24px">You’re in. 🤙</h1>',
+            '<p>Aloha ' + escapeHtml(member.firstName) + ',</p>',
+            '<p>Your <strong>$5 Howzit 2027 Mug Club deposit</strong> has been received. You have secured <strong>place ' + member.slot + ' of 15</strong>.</p>',
+            '<p>The remaining <strong>$495 plus applicable taxes</strong> will be charged one time to your saved card on <strong>January 1, 2027</strong>. There is no automatic renewal.</p>',
+            '<p style="margin-top:28px">Mahalo,<br>Howzit Brewing</p>',
+            '</div>'
+          ].join('');
+          const ownerText = [
+            'NEW HOWZIT 2027 MUG CLUB SIGNUP',
+            '',
+            member.firstName + ' ' + member.lastName + ' <' + member.email + '>',
+            'Place: ' + member.slot + ' of 15',
+            'Deposit payment: ' + payment.id,
+            'Square customer: ' + member.customerId,
+            'Card: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
+          ].join('\\n');
+          const ownerHtml = [
+            '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;line-height:1.6">',
+            '<h1 style="font-size:22px;line-height:1.2">New Howzit 2027 Mug Club signup</h1>',
+            '<p><strong>' + escapeHtml(member.firstName + ' ' + member.lastName) + '</strong><br>' + escapeHtml(member.email) + '</p>',
+            '<p><strong>Membership:</strong> ' + member.slot + ' of 15<br>',
+            '<strong>Deposit payment:</strong> ' + escapeHtml(payment.id) + '<br>',
+            '<strong>Square customer:</strong> ' + escapeHtml(member.customerId) + '<br>',
+            '<strong>Card:</strong> ' + escapeHtml((card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')) + '</p>',
+            '</div>'
+          ].join('');
           const messages = [
             {
               to: [member.email],
               subject: 'You’re in — Howzit 2027 Mug Club',
-              text: 'Aloha ' + member.firstName + ',\\n\\nYour $5 Howzit 2027 Mug Club deposit has been received. You have secured place ' + member.slot + ' of 15.\\nThe remaining $495 plus applicable taxes will be charged one time to your saved card on January 1, 2027. There is no automatic renewal.\\n\\nMahalo,\\nHowzit Brewing'
+              text: memberText,
+              html: memberHtml
             },
             {
               to: [owner],
               subject: 'New Howzit Mug Club 2027 signup (' + member.slot + ' of 15)',
-              text: member.firstName + ' ' + member.lastName + ' <' + member.email + '>\\nPlace: ' + member.slot + ' of 15\\nDeposit payment: ' + payment.id + '\\nSquare customer: ' + member.customerId + '\\nCard: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
+              text: ownerText,
+              html: ownerHtml
             }
           ];
           await Promise.all(messages.map(function (message) {
