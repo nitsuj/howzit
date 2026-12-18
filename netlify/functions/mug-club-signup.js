@@ -30,8 +30,9 @@ async function square(path, body) {
   }
   return data;
 }
-async function getStore() {
+async function getStore(event) {
   const blobs = await import('@netlify/blobs');
+  blobs.connectLambda(event);
   return blobs.getStore({ name: STORE_NAME, consistency: 'strong' });
 }
 
@@ -57,7 +58,7 @@ exports.handler = async function (event) {
   const key = 'member/' + signupId;
   let stage = 'initializing signup storage';
   try {
-    store = await getStore();
+    store = await getStore(event);
 
     stage = 'checking for an existing signup';
     const existingText = await store.get(key);
