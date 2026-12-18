@@ -112,6 +112,18 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
   if (!published.id || !['SCHEDULED', 'UNPAID', 'PAID'].includes(published.status)) {
     throw new Error('Square did not confirm invoice publication. Status: ' + (published.status || 'unknown'));
   }
+  if (published.timezone !== 'Pacific/Honolulu') {
+    const timezoneError = 'Square location timezone is ' + (published.timezone || 'missing') +
+      '; expected Pacific/Honolulu. The scheduled invoice was canceled to prevent a charge on an unexpected date or time.';
+    await cancelMugClubInvoice(published.id, token);
+    member.invoiceId = published.id;
+    member.invoiceOrderId = order.id;
+    member.status = 'invoice_setup_failed';
+    member.invoiceStatus = 'CANCELED';
+    member.invoiceSetupError = timezoneError;
+    await store.set(memberKey, JSON.stringify(member));
+    throw new Error(timezoneError);
+  }
   member.status = 'invoice_scheduled';
   member.invoiceId = published.id;
   member.invoiceOrderId = order.id;
