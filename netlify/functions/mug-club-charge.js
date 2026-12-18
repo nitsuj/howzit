@@ -67,7 +67,7 @@ exports.handler = async function () {
 
     try {
       const orderResult = await square('/v2/orders', {
-        idempotency_key: 'mco-' + member.signupId.replace(/-/g, ''),
+        idempotency_key: 'mco-' + member.signupId.replace(/-/g, '') + todayHawaii.replace(/-/g, ''),
         order: {
           location_id: process.env.SQUARE_LOCATION_ID,
           customer_id: member.customerId,
