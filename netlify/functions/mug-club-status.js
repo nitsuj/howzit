@@ -1,5 +1,6 @@
-async function getStore() {
+async function getStore(event) {
   const blobs = await import('@netlify/blobs');
+  blobs.connectLambda(event);
   return blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
 }
 function json(statusCode, body) {
@@ -11,7 +12,7 @@ exports.handler = async function (event) {
   const signupId = String(query.signupId || '').trim();
   if (!/^[0-9a-f-]{36}$/i.test(signupId)) return json(400, { error: 'Invalid signup reference.' });
   try {
-    const store = await getStore();
+    const store = await getStore(event);
     const raw = await store.get('member/' + signupId);
     if (!raw) return json(404, { error: 'Signup not found.' });
     const member = JSON.parse(raw);
