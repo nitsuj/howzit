@@ -44,7 +44,18 @@ async function notifyMugClubOwner(subject, body, idempotencyKey) {
 }
 
 async function createMugClubInvoice(member, signupId, token, store, memberKey) {
-  if (member.invoiceId) return member.invoiceId;
+  if (member.invoiceId) {
+    const existingResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(member.invoiceId), token, { method: 'GET' });
+    const existing = existingResult.invoice || {};
+    if (existing.status === 'PAID') member.status = 'complete';
+    else if (existing.status === 'PARTIALLY_PAID') member.status = 'invoice_partially_paid';
+    else if (['SCHEDULED', 'UNPAID'].includes(existing.status)) member.status = 'invoice_scheduled';
+    else throw new Error('Existing Mug Club invoice is not collectible. Square status: ' + (existing.status || 'unknown'));
+    member.invoiceStatus = existing.status;
+    await store.set(memberKey, JSON.stringify(member));
+    member.invoicePersisted = true;
+    return member.invoiceId;
+  }
   const compactId = signupId.replace(/-/g, '');
   const orderResult = await mugClubSquare('/v2/orders', token, {
     method: 'POST',
@@ -113,6 +124,7 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
   member.invoiceStatus = published.status;
   member.invoiceSetupError = null;
   await store.set(memberKey, JSON.stringify(member));
+  member.invoicePersisted = true;
   return published.id;
 }
 
@@ -604,6 +616,12 @@ export default async function (req) {
         return json(200, { ok: true, mugClub: true, slot: member.slot });
       } catch (cardError) {
         if (member.cardId && ['paid', 'invoice_setup_failed', 'invoice_scheduled'].includes(member.status)) {
+          if (member.invoicePersisted) {
+            console.error('Mug Club invoice was scheduled but a later signup alert step failed', {
+              signupId, invoiceId: member.invoiceId, message: cardError.message
+            });
+            return json(200, { ok: true, mugClub: true, slot: member.slot, invoiceScheduled: true });
+          }
           member.status = 'invoice_setup_failed'; member.invoiceSetupError = cardError.message;
           member.invoiceSetupErrorAt = new Date().toISOString();
           await store.set(memberKey, JSON.stringify(member));
