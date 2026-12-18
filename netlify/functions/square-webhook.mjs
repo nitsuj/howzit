@@ -264,8 +264,9 @@ export default async function (req) {
         }
 
         if (member.cardId) {
-          await mugClubSquare('/v2/cards/' + encodeURIComponent(member.cardId), token, {
-            method: 'DELETE'
+          await mugClubSquare('/v2/cards/' + encodeURIComponent(member.cardId) + '/disable', token, {
+            method: 'POST',
+            body: JSON.stringify({})
           });
         }
 
