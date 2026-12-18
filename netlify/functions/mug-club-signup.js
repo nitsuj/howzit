@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const fetch = require('node-fetch');
 
-const MUG_CLUB_ENV = String(process.env.MUG_CLUB_SQUARE_ENVIRONMENT || process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
-const API = MUG_CLUB_ENV === 'sandbox'
+const SQUARE_ENV = String(process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
+const API = SQUARE_ENV === 'sandbox'
   ? 'https://connect.squareupsandbox.com'
   : 'https://connect.squareup.com';
-const SQUARE_TOKEN = process.env.MUG_CLUB_SQUARE_ACCESS_TOKEN || process.env.SQUARE_ACCESS_TOKEN;
-const SQUARE_LOCATION = process.env.MUG_CLUB_SQUARE_LOCATION_ID || process.env.SQUARE_LOCATION_ID;
+const SQUARE_TOKEN = process.env.SQUARE_ACCESS_TOKEN;
+const SQUARE_LOCATION = process.env.SQUARE_LOCATION_ID;
 const VERSION = '2026-12-16';
 const STORE_NAME = 'howzit-mug-club';
 const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
@@ -38,7 +38,6 @@ async function getStore() {
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed' });
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Mug Club Square credentials are not configured yet.' });
-  if (MUG_CLUB_ENV !== 'sandbox' && process.env.MUG_CLUB_LIVE_SIGNUPS !== 'true') return json(503, { error: 'Mug Club checkout is in test mode and is not accepting live payments yet.' });
 
   let body;
   try { body = JSON.parse(event.body || '{}'); } catch (error) { return json(400, { error: 'Invalid signup request.' }); }
