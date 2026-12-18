@@ -3,12 +3,14 @@ const fetch = require('node-fetch');
 const { square } = require('./_merch-square');
 
 async function mugClubSquare(path, token, options) {
-  const api = process.env.SQUARE_ENVIRONMENT === 'sandbox'
+  const environment = String(process.env.MUG_CLUB_SQUARE_ENVIRONMENT || process.env.SQUARE_ENVIRONMENT || 'production').toLowerCase();
+  const api = environment === 'sandbox'
     ? 'https://connect.squareupsandbox.com'
     : 'https://connect.squareup.com';
+  const squareToken = process.env.MUG_CLUB_SQUARE_ACCESS_TOKEN || token;
   const response = await fetch(api + path, Object.assign({}, options || {}, {
     headers: Object.assign({
-      Authorization: 'Bearer ' + token,
+      Authorization: 'Bearer ' + squareToken,
       'Content-Type': 'application/json',
       'Square-Version': '2026-12-16'
     }, (options && options.headers) || {})
@@ -210,7 +212,8 @@ exports.handler = async function (event) {
   const notificationUrl = process.env.SQUARE_WEBHOOK_NOTIFICATION_URL ||
     DEFAULT_NOTIFICATION_URL;
 
-  if (!isValidSquareSignature(rawBody, signature, signatureKey, notificationUrl)) {
+  const signatureKeys = [process.env.MUG_CLUB_SQUARE_WEBHOOK_SIGNATURE_KEY, signatureKey].filter(Boolean);
+  if (!signatureKeys.some(function (key) { return isValidSquareSignature(rawBody, signature, key, notificationUrl); })) {
     return json(401, { error: 'Invalid Square signature' });
   }
 
@@ -241,7 +244,7 @@ exports.handler = async function (event) {
 
   const mugClubPrefix = 'HOWZIT-MUG-CLUB-2027:';
   if (String(payment.note || '').startsWith(mugClubPrefix)) {
-    const token = process.env.SQUARE_ACCESS_TOKEN;
+    const token = process.env.MUG_CLUB_SQUARE_ACCESS_TOKEN || process.env.SQUARE_ACCESS_TOKEN;
     if (!token) return json(500, { error: 'Square access token is not configured' });
     const signupId = String(payment.note).slice(mugClubPrefix.length).trim();
     if (!/^[0-9a-f-]{36}$/i.test(signupId) || Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
