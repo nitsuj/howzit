@@ -58,6 +58,7 @@ exports.handler = async function (event) {
   const existingText = await store.get(key);
   if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.' });
 
+  let stage = 'creating Square customer';
   try {
     const customerResult = await square('/v2/customers', {
       idempotency_key: 'mcc-' + signupId.replace(/-/g, ''),
@@ -82,6 +83,7 @@ exports.handler = async function (event) {
     const saved = await store.set(key, JSON.stringify(record), { onlyIfNew: true });
     if (!saved.modified) return json(409, { error: 'This signup has already been started. Please try your original checkout.' });
 
+    stage = 'creating Square-hosted payment link';
     const linkResult = await square('/v2/online-checkout/payment-links', {
       idempotency_key: 'mcl-' + signupId.replace(/-/g, ''),
       quick_pay: {
@@ -113,7 +115,10 @@ exports.handler = async function (event) {
     await store.set(key, JSON.stringify(record));
     return json(200, { ok: true, checkoutUrl: checkoutUrl });
   } catch (error) {
-    console.error('Mug Club hosted checkout creation failed', { signupId, message: error.message, errors: error.errors || [] });
+    const squareDetails = (error.errors || []).map(function (item) {
+      return [item.category, item.code, item.detail].filter(Boolean).join(' / ');
+    }).filter(Boolean);
+    console.error('Mug Club hosted checkout creation failed', { signupId, stage, message: error.message, status: error.status || null, errors: error.errors || [] });
     const currentText = await store.get(key);
     if (currentText) {
       const current = JSON.parse(currentText);
@@ -121,6 +126,6 @@ exports.handler = async function (event) {
       current.updatedAt = new Date().toISOString();
       await store.set(key, JSON.stringify(current));
     }
-    return json(502, { error: 'We could not start Square checkout right now. Please try again.' });
+    return json(502, { error: 'Checkout failed while ' + stage + (squareDetails.length ? ': ' + squareDetails.join('; ') : '. Please check the Netlify function log for the underlying error.') });
   }
 };
