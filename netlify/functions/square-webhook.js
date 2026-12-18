@@ -220,6 +220,8 @@ exports.handler = async function (event) {
 
   const mugClubPrefix = 'HOWZIT-MUG-CLUB-2027:';
   if (String(payment.note || '').startsWith(mugClubPrefix)) {
+    const token = process.env.SQUARE_ACCESS_TOKEN;
+    if (!token) return json(500, { error: 'Square access token is not configured' });
     const signupId = String(payment.note).slice(mugClubPrefix.length).trim();
     if (!/^[0-9a-f-]{36}$/i.test(signupId) || Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
         payment.source_type !== 'CARD' || !payment.card_details || payment.card_details.entry_method === 'ON_FILE') {
