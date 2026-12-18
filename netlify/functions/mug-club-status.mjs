@@ -17,6 +17,7 @@ export default async function (req) {
       card_save_failed: 'Square could not securely save your card. Your $5 deposit refund has been initiated. Please contact Howzit if you need help.',
       refunded: 'Your deposit was refunded and the signup was not completed.',
       payment_failed: 'The deposit payment did not complete. Please contact Howzit if you need help.',
+      paid: 'Your $5 deposit has been received. We are finishing the Square invoice setup for your January 1 balance payment.',
       invoice_scheduled: 'Your Mug Club signup is confirmed. Your remaining balance is scheduled for automatic payment on January 1, 2027.',
       invoice_setup_failed: 'Your deposit was received, but we are still setting up your membership balance invoice. Howzit will follow up if anything is needed.',
       invoice_charge_failed: 'Your Mug Club balance payment could not be processed automatically. Square has emailed you a secure payment link. Please contact Howzit if you need help.',
