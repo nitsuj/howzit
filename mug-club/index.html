@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7ee69">
+  <title>2027 Mug Club — Howzit Brewing</title>
+  <meta name="description" content="Join the Howzit Brewing 2027 Mug Club.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--ink:#111;--cream:#fff8e8;--yellow:#f7ee69;--aqua:#69d8d1;--coral:#ff654f;--purple:#7555e8;--white:#fffdf8;--border:3px solid var(--ink);--shadow:7px 7px 0 var(--ink)}
+    *{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:17px/1.5 "DM Sans",system-ui,sans-serif}
+    a{color:inherit}.display{font-family:"Archivo Black",Impact,sans-serif;text-transform:uppercase;letter-spacing:-.05em;line-height:.92}
+    .top{padding:20px clamp(18px,5vw,64px);border-bottom:var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--cream)}
+    .brand{font:1.2rem "Archivo Black",Impact,sans-serif;color:var(--coral);text-decoration:none;text-transform:uppercase;letter-spacing:-.04em}
+    .back{font-size:.82rem;font-weight:900;text-transform:uppercase;text-decoration-thickness:2px;text-underline-offset:4px}
+    .hero{background:var(--yellow);border-bottom:var(--border);padding:clamp(42px,8vw,96px) 20px;text-align:center}
+    .eyebrow{font: .8rem "Archivo Black",Impact,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+    h1{font-size:clamp(3.5rem,10vw,8rem);margin:12px auto;max-width:1000px}
+    .hero p{font-size:clamp(1rem,2vw,1.25rem);font-weight:800;max-width:680px;margin:20px auto 0}
+    main{width:min(1050px,calc(100% - 32px));margin:46px auto 80px;display:grid;grid-template-columns:.85fr 1.15fr;gap:28px;align-items:start}
+    .details,.signup{border:var(--border);border-radius:24px;background:var(--white);box-shadow:var(--shadow);padding:clamp(22px,4vw,38px)}
+    .details{background:var(--aqua);position:sticky;top:22px}
+    .price{font:clamp(2.8rem,6vw,4.5rem)/1 "Archivo Black",Impact,sans-serif;letter-spacing:-.06em;margin:12px 0}
+    .price small{font:700 .9rem "DM Sans",sans-serif;letter-spacing:0}
+    .details h2,.signup h2{font:clamp(1.7rem,3vw,2.3rem)/.98 "Archivo Black",Impact,sans-serif;text-transform:uppercase;letter-spacing:-.04em;margin:0 0 18px}
+    .details ul{padding-left:20px;margin:22px 0;font-weight:700}
+    .details li{margin:9px 0}
+    .note{font-size:.85rem;font-weight:700;border-top:2px solid var(--ink);padding-top:16px}
+    label{display:block;font-weight:900;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;margin:17px 0 7px}
+    input{width:100%;min-height:50px;border:2px solid var(--ink);border-radius:12px;padding:11px 13px;background:#fff;font:inherit}
+    input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+    .field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    #card-container{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:13px;min-height:58px}
+    .consent{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;margin:22px 0}
+    .consent input{width:20px;height:20px;min-height:0;margin:2px 0}
+    .consent label{margin:0;font-size:.82rem;line-height:1.45;text-transform:none;letter-spacing:0}
+    .submit{width:100%;border:var(--border);border-radius:999px;background:var(--coral);padding:15px 20px;box-shadow:4px 4px 0 var(--ink);font:1rem "Archivo Black",Impact,sans-serif;text-transform:uppercase;cursor:pointer}
+    .submit:disabled{opacity:.55;cursor:wait}
+    .status{min-height:24px;margin:14px 0 0;font-size:.9rem;font-weight:800}
+    .success{display:none;text-align:center;padding:22px 8px}
+    .success h2{font:clamp(2.4rem,6vw,4rem)/.95 "Archivo Black",Impact,sans-serif;color:var(--purple);text-transform:uppercase}
+    .success.show{display:block}
+    .signup-form.hidden{display:none}
+    .small{font-size:.78rem;opacity:.8;margin-top:12px}
+    footer{padding:28px 20px;background:var(--ink);color:var(--cream);text-align:center;font-size:.82rem;font-weight:700}
+    @media(max-width:760px){main{grid-template-columns:1fr;margin:28px auto 56px}.details{position:static}.field-row{grid-template-columns:1fr}.top{padding:15px 18px}}
+  </style>
+  <script src="https://web.squarecdn.com/v1/square.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Howzit Brewing</a>
+    <a class="back" href="/">Back to Howzit</a>
+  </header>
+  <section class="hero">
+    <div class="eyebrow">Good beer. Good people. One good club.</div>
+    <h1 class="display">2027 Mug Club</h1>
+    <p>A little extra love for the people who make Howzit what it is. Welcome to the club.</p>
+  </section>
+  <main>
+    <aside class="details">
+      <div class="eyebrow">2027 Membership</div>
+      <div class="price">$500 <small>+ applicable taxes</small></div>
+      <h2>Here's how it works</h2>
+      <ul>
+        <li>$5 deposit charged today to secure your entry.</li>
+        <li>Your $5 deposit is credited toward the membership.</li>
+        <li>The remaining $495 plus applicable taxes is charged once on January 1, 2027.</li>
+        <li>No automatic renewal. A new lottery will determine next year's members.</li>
+      </ul>
+      <p class="note">Your card is securely stored by Square for the January 1 balance payment. Howzit never sees or stores your full card number.</p>
+    </aside>
+    <section class="signup">
+      <div id="signup-form" class="signup-form">
+        <h2>Enter the Mug Club lottery</h2>
+        <p>Fill in your details and payment information below. The $5 deposit is charged when you submit.</p>
+        <form id="mug-form">
+          <div class="field-row">
+            <div><label for="first-name">First name</label><input id="first-name" name="firstName" autocomplete="given-name" maxlength="80" required></div>
+            <div><label for="last-name">Last name</label><input id="last-name" name="lastName" autocomplete="family-name" maxlength="80" required></div>
+          </div>
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" maxlength="180" required>
+          <label for="postal-code">Card billing ZIP code</label>
+          <input id="postal-code" name="postalCode" autocomplete="postal-code" inputmode="numeric" maxlength="10" required>
+          <label>Credit or debit card</label>
+          <div id="card-container"></div>
+          <div class="consent">
+            <input id="authorize" type="checkbox" required>
+            <label for="authorize">I authorize Howzit Brewing to securely save this card with Square and charge it one time on January 1, 2027 for the remaining $495 membership balance plus applicable taxes. I understand the $5 deposit paid today is credited toward the $500 membership fee, and this membership does not automatically renew.</label>
+          </div>
+          <input type="text" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+          <button class="submit" id="submit-button" type="submit">Pay $5 deposit &amp; enter</button>
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+          <p class="small">Payments are processed securely by Square. Your card details are never sent to or stored on Howzit’s website.</p>
+        </form>
+      </div>
+      <div class="success" id="success" role="status">
+        <div class="eyebrow">Aloha!</div>
+        <h2>You're in.</h2>
+        <p>Your $5 deposit has been received and your Mug Club entry is recorded. We’ll email you with confirmation and charge the remaining $495 plus applicable taxes one time on January 1, 2027.</p>
+        <p><a class="back" href="/">Back to Howzit Brewing</a></p>
+      </div>
+    </section>
+  </main>
+  <footer>Howzit Brewing · Honolulu, Hawaiʻi · Craft beer, good vibes.</footer>
+  <script>
+    (async function () {
+      const form = document.getElementById('mug-form');
+      const button = document.getElementById('submit-button');
+      const status = document.getElementById('status');
+      const configResponse = await fetch('/.netlify/functions/mug-club-config', { cache: 'no-store' });
+      if (!configResponse.ok) {
+        status.textContent = 'Online signup is temporarily unavailable. Please check back soon.';
+        button.disabled = true;
+        return;
+      }
+      const config = await configResponse.json();
+      if (!window.Square || !config.applicationId || !config.locationId) {
+        status.textContent = 'Secure payment setup is unavailable right now. Please check back soon.';
+        button.disabled = true;
+        return;
+      }
+      let payments, card;
+      try {
+        payments = window.Square.payments(config.applicationId, config.locationId);
+        card = await payments.card();
+        await card.attach('#card-container');
+      } catch (error) {
+        console.error('Mug Club payment form initialization failed', error);
+        status.textContent = 'We could not load the secure card form. Please refresh and try again.';
+        button.disabled = true;
+        return;
+      }
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        if (!document.getElementById('authorize').checked) return;
+        button.disabled = true;
+        status.textContent = 'Processing your deposit securely…';
+        try {
+          const firstName = document.getElementById('first-name').value.trim();
+          const lastName = document.getElementById('last-name').value.trim();
+          const email = document.getElementById('email').value.trim();
+          const postalCode = document.getElementById('postal-code').value.trim();
+          const verificationDetails = {
+            amount: '5.00',
+            currencyCode: 'USD',
+            intent: 'CHARGE_AND_STORE',
+            customerInitiated: true,
+            sellerKeyedIn: false,
+            billingContact: {
+              givenName: firstName,
+              familyName: lastName,
+              email: email,
+              postalCode: postalCode,
+              countryCode: 'US'
+            }
+          };
+          const tokenResult = await card.tokenize(verificationDetails);
+          if (tokenResult.status !== 'OK') {
+            throw new Error('Card verification failed. Please check your card details and try again.');
+          }
+          const response = await fetch('/.netlify/functions/mug-club-signup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              signupId: crypto.randomUUID(),
+              firstName,
+              lastName,
+              email,
+              postalCode,
+              paymentToken: tokenResult.token,
+              consent: true,
+              website: document.getElementById('website').value
+            })
+          });
+          const result = await response.json().catch(function () { return {}; });
+          if (!response.ok || !result.ok) throw new Error(result.error || 'We could not complete your signup. Please try again.');
+          document.getElementById('signup-form').classList.add('hidden');
+          document.getElementById('success').classList.add('show');
+        } catch (error) {
+          status.textContent = error.message || 'Something went wrong. Please try again.';
+          button.disabled = false;
+        }
+      });
+    })().catch(function (error) {
+      console.error('Mug Club initialization failed', error);
+      const status = document.getElementById('status');
+      if (status) status.textContent = 'Online signup is temporarily unavailable. Please try again later.';
+    });
+  </script>
+</body>
+</html>

@@ -5,7 +5,8 @@
   "dependencies": {
     "dotenv": "^16.3.1",
     "node-fetch": "^2.6.7",
-    "square": "^32.0.0"
+    "square": "^32.0.0",
+    "@netlify/blobs": "^11.1.14"
   },
   "scripts": {
     "test:merch": "node scripts/test-merch-square.js"
