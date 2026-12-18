@@ -16,7 +16,13 @@ export default async function (req) {
       sold_out: 'All 15 Mug Club memberships have been claimed. Your $5 deposit has been refunded.',
       card_save_failed: 'Square could not securely save your card. Your $5 deposit refund has been initiated. Please contact Howzit if you need help.',
       refunded: 'Your deposit was refunded and the signup was not completed.',
-      payment_failed: 'The deposit payment did not complete. Please contact Howzit if you need help.'
+      payment_failed: 'The deposit payment did not complete. Please contact Howzit if you need help.',
+      invoice_scheduled: 'Your Mug Club signup is confirmed. Your remaining balance is scheduled for automatic payment on January 1, 2027.',
+      invoice_setup_failed: 'Your deposit was received, but we are still setting up your membership balance invoice. Howzit will follow up if anything is needed.',
+      invoice_charge_failed: 'Your Mug Club balance payment could not be processed automatically. Square has emailed you a secure payment link. Please contact Howzit if you need help.',
+      invoice_partially_paid: 'Your Mug Club balance invoice has been partially paid. Please contact Howzit to confirm the remaining amount.',
+      refund_needs_review: 'Your deposit refund has been processed, but Howzit needs to review the balance invoice. We will contact you if anything is needed.',
+      complete: 'Your 2027 Mug Club membership is paid in full.'
     };
     return json(200, { status: member.status, message: messages[member.status] || null });
   } catch (error) {
