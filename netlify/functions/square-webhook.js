@@ -2,6 +2,27 @@ const crypto = require('crypto');
 const fetch = require('node-fetch');
 const { square } = require('./_merch-square');
 
+async function mugClubSquare(path, token, options) {
+  const api = process.env.SQUARE_ENVIRONMENT === 'sandbox'
+    ? 'https://connect.squareupsandbox.com'
+    : 'https://connect.squareup.com';
+  const response = await fetch(api + path, Object.assign({}, options || {}, {
+    headers: Object.assign({
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      'Square-Version': '2026-12-16'
+    }, (options && options.headers) || {})
+  }));
+  const data = await response.json().catch(function () { return {}; });
+  if (!response.ok) {
+    const error = new Error('Square API ' + response.status);
+    error.status = response.status;
+    error.errors = data.errors || [];
+    throw error;
+  }
+  return data;
+}
+
 const WEB_MERCH_REFERENCE = 'HOWZIT-WEB-MERCH';
 const DEFAULT_NOTIFICATION_URL = 'https://www.howzitbrewing.com/.netlify/functions/square-webhook';
 const DEFAULT_RECIPIENTS = [
@@ -234,7 +255,7 @@ exports.handler = async function (event) {
       const raw = await store.get(memberKey);
       if (!raw) return json(200, { ignored: true, reason: 'Mug Club signup record not found' });
       const member = JSON.parse(raw);
-      if (['paid', 'complete'].includes(member.status)) return json(200, { ok: true, alreadyProcessed: true });
+      if (['paid', 'complete', 'card_save_failed', 'sold_out', 'refunded'].includes(member.status)) return json(200, { ok: true, alreadyProcessed: true });
       if (!member.customerId) throw new Error('Mug Club customer profile is missing');
 
       let reservedSlot = null;
@@ -244,7 +265,7 @@ exports.handler = async function (event) {
         if (reservation.modified) { reservedSlot = slotKey; break; }
       }
       if (!reservedSlot) {
-        await square('/v2/refunds', token, {
+        await mugClubSquare('/v2/refunds', token, {
           method: 'POST',
           body: JSON.stringify({
             idempotency_key: 'mcsoldout-' + signupId.replace(/-/g, ''),
@@ -261,7 +282,7 @@ exports.handler = async function (event) {
       }
 
       try {
-        const cardResult = await square('/v2/cards', token, {
+        const cardResult = await mugClubSquare('/v2/cards', token, {
           method: 'POST',
           body: JSON.stringify({
             idempotency_key: 'mcard-' + signupId.replace(/-/g, ''),
