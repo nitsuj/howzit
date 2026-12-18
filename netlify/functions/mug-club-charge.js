@@ -53,7 +53,7 @@ exports.handler = async function () {
   const todayHawaii = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Pacific/Honolulu', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
-  if (todayHawaii < '2027-01-01') return { statusCode: 200, body: 'Not due yet' };
+  if (!todayHawaii.startsWith('2027-01-')) return { statusCode: 200, body: 'Outside the 2027 charge window' };
 
   const store = await getStore();
   const listing = await store.list({ prefix: 'member/' });
