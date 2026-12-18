@@ -7,8 +7,8 @@ function json(statusCode, body) {
 }
 exports.handler = async function (event) {
   if (event.httpMethod !== 'GET') return json(405, { error: 'Method not allowed' });
-  const params = new URLSearchParams(event.rawQuery || '');
-  const signupId = String(params.get('signupId') || '').trim();
+  const query = event.queryStringParameters || {};
+  const signupId = String(query.signupId || '').trim();
   if (!/^[0-9a-f-]{36}$/i.test(signupId)) return json(400, { error: 'Invalid signup reference.' });
   try {
     const store = await getStore();
