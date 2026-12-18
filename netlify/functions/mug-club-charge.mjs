@@ -43,7 +43,8 @@ async function notify(subject, text) {
   });
 }
 
-export const config = { schedule: '0 10 1-7 1 *' };
+// Netlify cron is UTC; 10:00 UTC is midnight on January 1 in Honolulu.
+export const config = { schedule: '0 10 1 1 *' };
 
 export default async function (req) {
   if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
@@ -53,7 +54,8 @@ export default async function (req) {
   const todayHawaii = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Pacific/Honolulu', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
-  if (!todayHawaii.startsWith('2027-01-')) return;
+  // Enforce the agreed collection date, including for manual invocations.
+  if (todayHawaii !== '2027-01-01') return;
 
   const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
   const listing = await store.list({ prefix: 'member/' });
@@ -67,7 +69,8 @@ export default async function (req) {
 
     try {
       const orderResult = await square('/v2/orders', {
-        idempotency_key: 'mco-' + member.signupId.replace(/-/g, '') + todayHawaii.replace(/-/g, ''),
+        // Stable per-member key prevents a repeat invocation creating a second order.
+        idempotency_key: 'mco-' + member.signupId.replace(/-/g, '') + '20270101',
         order: {
           location_id: SQUARE_LOCATION,
           customer_id: member.customerId,
