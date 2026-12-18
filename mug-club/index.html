@@ -33,7 +33,6 @@
     input{width:100%;min-height:50px;border:2px solid var(--ink);border-radius:12px;padding:11px 13px;background:#fff;font:inherit}
     input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
     .field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-    #card-container{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:13px;min-height:58px}
     .consent{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;margin:22px 0}
     .consent input{width:20px;height:20px;min-height:0;margin:2px 0}
     .consent label{margin:0;font-size:.82rem;line-height:1.45;text-transform:none;letter-spacing:0}
@@ -48,7 +47,6 @@
     footer{padding:28px 20px;background:var(--ink);color:var(--cream);text-align:center;font-size:.82rem;font-weight:700}
     @media(max-width:760px){main{grid-template-columns:1fr;margin:28px auto 56px}.details{position:static}.field-row{grid-template-columns:1fr}.top{padding:15px 18px}}
   </style>
-  <script src="https://web.squarecdn.com/v1/square.js"></script>
 </head>
 <body>
   <header class="top">
@@ -86,18 +84,14 @@
           </div>
           <label for="email">Email address</label>
           <input id="email" name="email" type="email" autocomplete="email" maxlength="180" required>
-          <label for="postal-code">Card billing ZIP code</label>
-          <input id="postal-code" name="postalCode" autocomplete="postal-code" inputmode="numeric" maxlength="10" required>
-          <label>Credit or debit card</label>
-          <div id="card-container"></div>
           <div class="consent">
             <input id="authorize" type="checkbox" required>
             <label for="authorize">I authorize Howzit Brewing to securely save this card with Square and charge it one time on January 1, 2027 for the remaining $495 membership balance plus applicable taxes. I understand the $5 deposit paid today is credited toward the $500 membership fee, and this membership does not automatically renew.</label>
           </div>
           <input type="text" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
-          <button class="submit" id="submit-button" type="submit">Pay $5 deposit &amp; enter</button>
+          <button class="submit" id="submit-button" type="submit">Continue to secure $5 checkout</button>
           <p class="status" id="status" role="status" aria-live="polite"></p>
-          <p class="small">Payments are processed securely by Square. Your card is securely stored by Square for the January 1 balance payment; Howzit never sees or stores your full card number or card details.</p>
+          <p class="small">Your $5 deposit is processed by Square. Your card is saved securely by Square for the one-time January 1 balance payment; Howzit never sees or stores your full card number or card details.</p>
         </form>
       </div>
       <div class="success" id="success" role="status">
@@ -110,91 +104,78 @@
   </main>
   <footer>Howzit Brewing · Honolulu, Hawaiʻi · Craft beer, good vibes.</footer>
   <script>
-    (async function () {
+    (function () {
       const form = document.getElementById('mug-form');
       const button = document.getElementById('submit-button');
       const status = document.getElementById('status');
-      const configResponse = await fetch('/.netlify/functions/mug-club-config', { cache: 'no-store' });
-      if (!configResponse.ok) {
-        status.textContent = 'Online signup is temporarily unavailable. Please check back soon.';
-        button.disabled = true;
-        return;
+      const signupForm = document.getElementById('signup-form');
+      const success = document.getElementById('success');
+      const params = new URLSearchParams(window.location.search);
+      const returnId = params.get('signupId');
+
+      function showReturnState(message, heading) {
+        signupForm.classList.add('hidden');
+        success.classList.add('show');
+        success.querySelector('h2').textContent = heading;
+        success.querySelector('p').textContent = message;
       }
-      const config = await configResponse.json();
-      if (!window.Square || !config.applicationId || !config.locationId) {
-        status.textContent = 'Secure payment setup is unavailable right now. Please check back soon.';
-        button.disabled = true;
-        return;
+
+      async function checkPayment(signupId, attempts) {
+        try {
+          const response = await fetch('/.netlify/functions/mug-club-status?signupId=' + encodeURIComponent(signupId), { cache: 'no-store' });
+          const result = await response.json();
+          if (response.ok && result.status === 'paid') {
+            showReturnState('Your $5 deposit has been received and your Mug Club place is confirmed. We’ll email your confirmation and charge the remaining $495 plus applicable taxes one time on January 1, 2027.', "You're in.");
+            return;
+          }
+          if (response.ok && ['payment_failed', 'card_save_failed', 'sold_out', 'refunded'].includes(result.status)) {
+            showReturnState(result.message || 'We could not complete your Mug Club signup. Please contact Howzit before trying again.', 'Not quite yet.');
+            return;
+          }
+        } catch (error) {
+          console.error('Mug Club payment status check failed', error);
+        }
+        if (attempts > 0) {
+          setTimeout(function () { checkPayment(signupId, attempts - 1); }, 2000);
+        } else {
+          showReturnState('Square sent you back, but we have not received final payment confirmation yet. Please do not submit another payment. If this message remains, contact Howzit and we’ll check it for you.', 'Confirming your spot…');
+        }
       }
-      let payments, card;
-      try {
-        payments = window.Square.payments(config.applicationId, config.locationId);
-        card = await payments.card();
-        await card.attach('#card-container');
-      } catch (error) {
-        console.error('Mug Club payment form initialization failed', error);
-        status.textContent = 'We could not load the secure card form. Please refresh and try again.';
-        button.disabled = true;
+
+      if (params.get('mug-club') === 'return' && returnId) {
+        showReturnState('We’re confirming your $5 deposit and securely saving your card with Square. This usually takes just a moment.', 'Confirming your spot…');
+        checkPayment(returnId, 30);
         return;
       }
 
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
-        if (!form.reportValidity()) return;
-        if (!document.getElementById('authorize').checked) return;
+        if (!form.reportValidity() || !document.getElementById('authorize').checked) return;
         button.disabled = true;
-        status.textContent = 'Processing your deposit securely…';
+        status.textContent = 'Opening secure Square checkout…';
         try {
-          const firstName = document.getElementById('first-name').value.trim();
-          const lastName = document.getElementById('last-name').value.trim();
-          const email = document.getElementById('email').value.trim();
-          const postalCode = document.getElementById('postal-code').value.trim();
-          const verificationDetails = {
-            amount: '5.00',
-            currencyCode: 'USD',
-            intent: 'CHARGE_AND_STORE',
-            customerInitiated: true,
-            sellerKeyedIn: false,
-            billingContact: {
-              givenName: firstName,
-              familyName: lastName,
-              email: email,
-              postalCode: postalCode,
-              countryCode: 'US'
-            }
+          const payload = {
+            signupId: crypto.randomUUID(),
+            firstName: document.getElementById('first-name').value.trim(),
+            lastName: document.getElementById('last-name').value.trim(),
+            email: document.getElementById('email').value.trim(),
+            consent: true,
+            website: document.getElementById('website').value
           };
-          const tokenResult = await card.tokenize(verificationDetails);
-          if (tokenResult.status !== 'OK') {
-            throw new Error('Card verification failed. Please check your card details and try again.');
-          }
           const response = await fetch('/.netlify/functions/mug-club-signup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              signupId: crypto.randomUUID(),
-              firstName,
-              lastName,
-              email,
-              postalCode,
-              paymentToken: tokenResult.token,
-              consent: true,
-              website: document.getElementById('website').value
-            })
+            body: JSON.stringify(payload)
           });
           const result = await response.json().catch(function () { return {}; });
-          if (!response.ok || !result.ok) throw new Error(result.error || 'We could not complete your signup. Please try again.');
-          document.getElementById('signup-form').classList.add('hidden');
-          document.getElementById('success').classList.add('show');
+          if (!response.ok || !result.checkoutUrl) throw new Error(result.error || 'We could not start Square checkout. Please try again.');
+          window.location.assign(result.checkoutUrl);
         } catch (error) {
           status.textContent = error.message || 'Something went wrong. Please try again.';
           button.disabled = false;
         }
       });
-    })().catch(function (error) {
-      console.error('Mug Club initialization failed', error);
-      const status = document.getElementById('status');
-      if (status) status.textContent = 'Online signup is temporarily unavailable. Please try again later.';
-    });
+    })();
   </script>
 </body>
 </html>

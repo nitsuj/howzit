@@ -218,6 +218,129 @@ exports.handler = async function (event) {
     return json(200, { ignored: true, reason: 'Refunded payment update' });
   }
 
+  const mugClubPrefix = 'HOWZIT-MUG-CLUB-2027:';
+  if (String(payment.note || '').startsWith(mugClubPrefix)) {
+    const signupId = String(payment.note).slice(mugClubPrefix.length).trim();
+    if (!/^[0-9a-f-]{36}$/i.test(signupId) || Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
+        payment.source_type !== 'CARD' || !payment.card_details || payment.card_details.entry_method === 'ON_FILE') {
+      return json(200, { ignored: true, reason: 'Not an eligible Mug Club card deposit' });
+    }
+    try {
+      const blobs = await import('@netlify/blobs');
+      const store = blobs.getStore({ name: 'howzit-mug-club', consistency: 'strong' });
+      const memberKey = 'member/' + signupId;
+      const raw = await store.get(memberKey);
+      if (!raw) return json(200, { ignored: true, reason: 'Mug Club signup record not found' });
+      const member = JSON.parse(raw);
+      if (['paid', 'complete'].includes(member.status)) return json(200, { ok: true, alreadyProcessed: true });
+      if (!member.customerId) throw new Error('Mug Club customer profile is missing');
+
+      let reservedSlot = null;
+      for (let slot = 1; slot <= 15; slot += 1) {
+        const slotKey = 'slot/' + String(slot).padStart(2, '0');
+        const reservation = await store.set(slotKey, signupId, { onlyIfNew: true });
+        if (reservation.modified) { reservedSlot = slotKey; break; }
+      }
+      if (!reservedSlot) {
+        await square('/v2/refunds', token, {
+          method: 'POST',
+          body: JSON.stringify({
+            idempotency_key: 'mcsoldout-' + signupId.replace(/-/g, ''),
+            payment_id: payment.id,
+            amount_money: { amount: 500, currency: 'USD' },
+            reason: 'Howzit 2027 Mug Club is sold out'
+          })
+        });
+        member.status = 'sold_out';
+        member.depositPaymentId = payment.id;
+        member.updatedAt = new Date().toISOString();
+        await store.set(memberKey, JSON.stringify(member));
+        return json(200, { ok: true, refunded: true, reason: 'Mug Club sold out' });
+      }
+
+      try {
+        const cardResult = await square('/v2/cards', token, {
+          method: 'POST',
+          body: JSON.stringify({
+            idempotency_key: 'mcard-' + signupId.replace(/-/g, ''),
+            source_id: payment.id,
+            card: {
+              customer_id: member.customerId,
+              cardholder_name: member.firstName + ' ' + member.lastName,
+              billing_address: payment.billing_address || undefined,
+              reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8)
+            }
+          })
+        });
+        const card = cardResult.card || {};
+        if (!card.id) throw new Error('Square did not return a saved card ID');
+        member.status = 'paid';
+        member.slot = Number(reservedSlot.slice(-2));
+        member.cardId = card.id;
+        member.cardLast4 = card.last_4 || null;
+        member.cardBrand = card.card_brand || null;
+        member.depositPaymentId = payment.id;
+        member.paidAt = new Date().toISOString();
+        member.updatedAt = new Date().toISOString();
+        await store.set(memberKey, JSON.stringify(member));
+
+        const apiKey = process.env.RESEND_API_KEY;
+        if (apiKey) {
+          const from = process.env.MUG_CLUB_FROM_EMAIL || 'Howzit Mug Club <orders@notify.howzitbrewing.com>';
+          const owner = process.env.MUG_CLUB_NOTIFY_EMAIL || 'nitsuj@gmail.com';
+          const messages = [
+            {
+              to: [member.email],
+              subject: 'You’re in — Howzit 2027 Mug Club',
+              text: 'Aloha ' + member.firstName + ',\\n\\nYour $5 Howzit 2027 Mug Club deposit has been received. You have secured place ' + member.slot + ' of 15.\\nThe remaining $495 plus applicable taxes will be charged one time to your saved card on January 1, 2027. There is no automatic renewal.\\n\\nMahalo,\\nHowzit Brewing'
+            },
+            {
+              to: [owner],
+              subject: 'New Howzit Mug Club 2027 signup (' + member.slot + ' of 15)',
+              text: member.firstName + ' ' + member.lastName + ' <' + member.email + '>\\nPlace: ' + member.slot + ' of 15\\nDeposit payment: ' + payment.id + '\\nSquare customer: ' + member.customerId + '\\nCard: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
+            }
+          ];
+          await Promise.all(messages.map(function (message) {
+            return fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify(Object.assign({ from: from }, message))
+            });
+          }));
+        }
+        return json(200, { ok: true, mugClub: true, slot: member.slot });
+      } catch (cardError) {
+        try {
+          await square('/v2/refunds', token, {
+            method: 'POST',
+            body: JSON.stringify({
+              idempotency_key: 'mcrefund-' + signupId.replace(/-/g, ''),
+              payment_id: payment.id,
+              amount_money: { amount: 500, currency: 'USD' },
+              reason: 'Mug Club card could not be saved for the January 1 balance payment'
+            })
+          });
+          await store.delete(reservedSlot);
+          member.status = 'card_save_failed';
+          member.depositPaymentId = payment.id;
+          member.updatedAt = new Date().toISOString();
+          await store.set(memberKey, JSON.stringify(member));
+          return json(200, { ok: true, refunded: true, reason: 'Card could not be saved' });
+        } catch (refundError) {
+          console.error('Mug Club refund after card-save failure failed', { signupId, message: refundError.message });
+          member.status = 'payment_needs_review';
+          member.depositPaymentId = payment.id;
+          member.updatedAt = new Date().toISOString();
+          await store.set(memberKey, JSON.stringify(member));
+          return json(500, { error: 'Mug Club payment needs manual review' });
+        }
+      }
+    } catch (error) {
+      console.error('Mug Club payment webhook failed', { signupId, paymentId: payment.id, message: error.message, errors: error.errors || [] });
+      return json(500, { error: 'Mug Club payment processing failed' });
+    }
+  }
+
   if (!String(payment.note || '').startsWith('Howzit website merch:')) {
     return json(200, { ignored: true });
   }
