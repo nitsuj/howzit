@@ -80,15 +80,28 @@ exports.handler = async function (event) {
   let store;
   const key = 'member/' + signupId;
   let payment = null;
-  let customer = null;
+  let reservedSlot = null;
+  let depositRefunded = false;
   try {
     store = await getStore();
     const existingText = await store.get(key);
     if (existingText) {
       const existing = JSON.parse(existingText);
-      if (existing.status === 'paid') return json(200, { ok: true, alreadyCompleted: true });
+      if (['paid', 'complete'].includes(existing.status)) return json(200, { ok: true, alreadyCompleted: true });
       return json(409, { error: 'This signup is already being processed. If you were charged, please contact Howzit before trying again.' });
     }
+
+    // Each place is a unique key created conditionally, so concurrent requests
+    // cannot claim the same place.
+    for (let slot = 1; slot <= 15; slot += 1) {
+      const slotKey = 'slot/' + String(slot).padStart(2, '0');
+      const reservation = await store.set(slotKey, signupId, { onlyIfNew: true });
+      if (reservation.modified) {
+        reservedSlot = slotKey;
+        break;
+      }
+    }
+    if (!reservedSlot) return json(409, { error: 'Sorry, all 15 Mug Club memberships have been claimed.' });
 
     const record = {
       signupId,
@@ -96,6 +109,7 @@ exports.handler = async function (event) {
       lastName,
       email,
       status: 'processing',
+      slot: Number(reservedSlot.slice(-2)),
       createdAt: new Date().toISOString(),
       depositAmountCents: 500,
       balanceAmountCents: 49500,
@@ -105,9 +119,12 @@ exports.handler = async function (event) {
       consent: true
     };
     const write = await store.set(key, JSON.stringify(record), { onlyIfNew: true });
-    if (!write.modified) return json(409, { error: 'This signup is already being processed. Please contact Howzit if you need help.' });
+    if (!write.modified) {
+      await store.delete(reservedSlot);
+      return json(409, { error: 'This signup is already being processed. Please contact Howzit if you need help.' });
+    }
 
-    customer = await square('/v2/customers', {
+    const customerResult = await square('/v2/customers', {
       idempotency_key: 'mcc-' + signupId.replace(/-/g, ''),
       given_name: firstName,
       family_name: lastName,
@@ -115,7 +132,7 @@ exports.handler = async function (event) {
       reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8),
       note: 'Howzit Brewing 2027 Mug Club applicant. Future one-time balance charge authorized for 2027-01-01.'
     });
-    const customerId = customer.customer.id;
+    const customerId = customerResult.customer.id;
 
     payment = await square('/v2/payments', {
       idempotency_key: 'mcp-' + signupId.replace(/-/g, ''),
@@ -151,6 +168,7 @@ exports.handler = async function (event) {
           amount_money: { amount: 500, currency: 'USD' },
           reason: 'Mug Club card could not be saved for the January 1 balance payment'
         });
+        depositRefunded = true;
       } catch (refundError) {
         console.error('Mug Club deposit refund failed', {
           signupId, message: refundError.message, errors: refundError.errors || []
@@ -170,27 +188,28 @@ exports.handler = async function (event) {
 
     const ownerEmail = process.env.MUG_CLUB_NOTIFY_EMAIL || 'nitsuj@gmail.com';
     await Promise.all([
-      sendEmail(email, 'You’re entered — Howzit 2027 Mug Club', [
+      sendEmail(email, 'You’re in — Howzit 2027 Mug Club', [
         'Aloha ' + firstName + ',',
         '',
-        'Your $5 Howzit 2027 Mug Club deposit has been received and your entry is recorded.',
+        'Your $5 Howzit 2027 Mug Club deposit has been received. You have secured place ' + record.slot + ' of 15.',
         'The remaining $495 plus applicable taxes will be charged one time to your saved card on January 1, 2027.',
         'There is no automatic renewal.',
         '',
         'Mahalo,',
         'Howzit Brewing'
-      ].join('\n')),
-      sendEmail(ownerEmail, 'New Howzit Mug Club 2027 entry', [
+      ].join('\\n')),
+      sendEmail(ownerEmail, 'New Howzit Mug Club 2027 signup (' + record.slot + ' of 15)', [
         firstName + ' ' + lastName,
         email,
+        'Place: ' + record.slot + ' of 15',
         'Deposit payment: ' + payment.payment.id,
         'Square customer: ' + customerId,
         'Card: ' + (card.card.card_brand || 'Card') + ' ending ' + (card.card.last_4 || 'unknown'),
         'Future one-time balance charge: $495 plus tax on 2027-01-01'
-      ].join('\n'))
+      ].join('\\n'))
     ]);
 
-    return json(200, { ok: true });
+    return json(200, { ok: true, slot: record.slot, capacity: 15 });
   } catch (error) {
     console.error('Mug Club signup failed', {
       signupId,
@@ -201,11 +220,14 @@ exports.handler = async function (event) {
       try {
         const currentText = await store.get(key);
         const current = currentText ? JSON.parse(currentText) : { signupId };
-        current.status = payment && payment.payment && payment.payment.status === 'COMPLETED'
-          ? 'payment_needs_review'
-          : 'failed';
+        const paymentCompleted = Boolean(payment && payment.payment && payment.payment.status === 'COMPLETED');
+        current.status = paymentCompleted && !depositRefunded ? 'payment_needs_review' : 'failed';
         current.updatedAt = new Date().toISOString();
         await store.set(key, JSON.stringify(current));
+        if ((!paymentCompleted || depositRefunded) && reservedSlot) {
+          await store.delete(reservedSlot);
+          await store.delete(key);
+        }
       } catch (storeError) {
         console.error('Mug Club signup status update failed', storeError);
       }
