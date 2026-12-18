@@ -44,36 +44,33 @@ async function notifyMugClubOwner(subject, body, idempotencyKey) {
 }
 
 async function createMugClubInvoice(member, signupId, token, store, memberKey) {
-  if (member.invoiceId) {
-    const existingResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(member.invoiceId), token, { method: 'GET' });
-    const existing = existingResult.invoice || {};
-    if (existing.status === 'PAID') member.status = 'complete';
-    else if (existing.status === 'PARTIALLY_PAID') member.status = 'invoice_partially_paid';
-    else if (['SCHEDULED', 'UNPAID'].includes(existing.status)) member.status = 'invoice_scheduled';
-    else throw new Error('Existing Mug Club invoice is not collectible. Square status: ' + (existing.status || 'unknown'));
-    member.invoiceStatus = existing.status;
-    await store.set(memberKey, JSON.stringify(member));
-    member.invoicePersisted = true;
-    return member.invoiceId;
-  }
   const compactId = signupId.replace(/-/g, '');
-  const orderResult = await mugClubSquare('/v2/orders', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      idempotency_key: 'mugclub-order-' + compactId,
-      order: {
-        location_id: process.env.SQUARE_LOCATION_ID,
-        customer_id: member.customerId,
-        reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8),
-        line_items: [{ name: 'Howzit Mug Club 2027 — remaining membership balance', quantity: '1',
-          base_price_money: { amount: 49500, currency: 'USD' } }],
-        taxes: [{ uid: 'howzit-honolulu-get-2027', name: 'Honolulu GET (4.712%)',
-          percentage: '4.712', scope: 'ORDER' }]
-      }
-    })
-  });
-  const order = orderResult.order || {};
-  if (!order.id) throw new Error('Square did not return the Mug Club balance order.');
+  let order;
+  if (member.invoiceOrderId) {
+    const existingOrderResult = await mugClubSquare('/v2/orders/' + encodeURIComponent(member.invoiceOrderId), token, { method: 'GET' });
+    order = existingOrderResult.order || {};
+  } else {
+    const orderResult = await mugClubSquare('/v2/orders', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        idempotency_key: 'mugclub-order-' + compactId,
+        order: {
+          location_id: process.env.SQUARE_LOCATION_ID,
+          customer_id: member.customerId,
+          reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8),
+          line_items: [{ name: 'Howzit Mug Club 2027 — remaining membership balance', quantity: '1',
+            base_price_money: { amount: 49500, currency: 'USD' } }],
+          taxes: [{ uid: 'howzit-honolulu-get-2027', name: 'Honolulu GET (4.712%)',
+            percentage: '4.712', scope: 'ORDER' }]
+        }
+      })
+    });
+    order = orderResult.order || {};
+    if (!order.id) throw new Error('Square did not return the Mug Club balance order.');
+    member.invoiceOrderId = order.id;
+    await store.set(memberKey, JSON.stringify(member));
+  }
+  if (!order.id) throw new Error('The saved Mug Club balance order could not be retrieved.');
   const tax = (order.taxes || []).find(entry => entry.uid === 'howzit-honolulu-get-2027');
   const taxCents = Number(tax && tax.applied_money && tax.applied_money.amount || 0);
   const totalCents = Number(order.total_money && order.total_money.amount || 0);
@@ -81,42 +78,56 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
     throw new Error('Square calculated an unexpected Mug Club total. Expected $518.32 ($495 + $23.32 GET); received $' +
       (totalCents / 100).toFixed(2) + ' total and $' + (taxCents / 100).toFixed(2) + ' tax. No invoice was published.');
   }
-  const invoiceResult = await mugClubSquare('/v2/invoices', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      idempotency_key: 'mugclub-invoice-' + compactId,
-      invoice: {
-        location_id: process.env.SQUARE_LOCATION_ID,
-        order_id: order.id,
-        primary_recipient: { customer_id: member.customerId },
-        delivery_method: 'EMAIL',
-        payment_requests: [{ request_type: 'BALANCE', due_date: '2027-01-01',
-          automatic_payment_source: 'CARD_ON_FILE', card_id: member.cardId, tipping_enabled: false }],
-        accepted_payment_methods: { card: true, square_gift_card: false, bank_account: false,
-          buy_now_pay_later: false, cash_app_pay: false },
-        scheduled_at: '2027-01-01T10:00:00-10:00',
-        title: 'Howzit Mug Club 2027',
-        description: 'Remaining membership balance: $495.00 plus Honolulu GET at 4.712%. One-time automatic card payment scheduled for January 1, 2027.',
-        sale_or_service_date: '2027-01-01',
-        store_payment_method_enabled: false
-      }
-    })
-  });
-  const invoice = invoiceResult.invoice || {};
-  if (!invoice.id) throw new Error('Square did not return a Mug Club invoice.');
-  const publishResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoice.id) + '/publish', token, {
-    method: 'POST',
-    body: JSON.stringify({ version: invoice.version, idempotency_key: 'mugclub-publish-' + compactId })
-  });
-  const published = publishResult.invoice || {};
-  if (!published.id || !['SCHEDULED', 'UNPAID', 'PAID'].includes(published.status)) {
-    throw new Error('Square did not confirm invoice publication. Status: ' + (published.status || 'unknown'));
+
+  let invoice;
+  if (member.invoiceId) {
+    const existingInvoiceResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(member.invoiceId), token, { method: 'GET' });
+    invoice = existingInvoiceResult.invoice || {};
+  } else {
+    const invoiceResult = await mugClubSquare('/v2/invoices', token, {
+      method: 'POST',
+      body: JSON.stringify({
+        idempotency_key: 'mugclub-invoice-' + compactId,
+        invoice: {
+          location_id: process.env.SQUARE_LOCATION_ID,
+          order_id: order.id,
+          primary_recipient: { customer_id: member.customerId },
+          delivery_method: 'EMAIL',
+          payment_requests: [{ request_type: 'BALANCE', due_date: '2027-01-01',
+            automatic_payment_source: 'CARD_ON_FILE', card_id: member.cardId, tipping_enabled: false }],
+          accepted_payment_methods: { card: true, square_gift_card: false, bank_account: false,
+            buy_now_pay_later: false, cash_app_pay: false },
+          scheduled_at: '2027-01-01T10:00:00-10:00',
+          title: 'Howzit Mug Club 2027',
+          description: 'Remaining membership balance: $495.00 plus Honolulu GET at 4.712%. One-time automatic card payment scheduled for January 1, 2027.',
+          sale_or_service_date: '2027-01-01',
+          store_payment_method_enabled: false
+        }
+      })
+    });
+    invoice = invoiceResult.invoice || {};
+    if (!invoice.id) throw new Error('Square did not return a Mug Club invoice.');
+    member.invoiceId = invoice.id;
+    member.invoiceStatus = invoice.status || 'DRAFT';
+    member.invoiceOrderId = order.id;
+    await store.set(memberKey, JSON.stringify(member));
   }
-  if (published.timezone !== 'Pacific/Honolulu') {
-    const timezoneError = 'Square location timezone is ' + (published.timezone || 'missing') +
+
+  if (invoice.status === 'DRAFT') {
+    const publishResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoice.id) + '/publish', token, {
+      method: 'POST',
+      body: JSON.stringify({ version: invoice.version, idempotency_key: 'mugclub-publish-' + compactId })
+    });
+    invoice = publishResult.invoice || {};
+  }
+  if (!invoice.id || !['SCHEDULED', 'UNPAID', 'PAID'].includes(invoice.status)) {
+    throw new Error('Square did not confirm invoice publication. Status: ' + (invoice.status || 'unknown'));
+  }
+  if (invoice.timezone !== 'Pacific/Honolulu') {
+    const timezoneError = 'Square location timezone is ' + (invoice.timezone || 'missing') +
       '; expected Pacific/Honolulu. The scheduled invoice was canceled to prevent a charge on an unexpected date or time.';
-    await cancelMugClubInvoice(published.id, token);
-    member.invoiceId = published.id;
+    await cancelMugClubInvoice(invoice.id, token);
+    member.invoiceId = invoice.id;
     member.invoiceOrderId = order.id;
     member.status = 'invoice_setup_failed';
     member.invoiceStatus = 'CANCELED';
@@ -124,22 +135,23 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
     await store.set(memberKey, JSON.stringify(member));
     throw new Error(timezoneError);
   }
-  member.status = 'invoice_scheduled';
-  member.invoiceId = published.id;
+
+  member.status = invoice.status === 'PAID' ? 'complete' : 'invoice_scheduled';
+  member.invoiceId = invoice.id;
   member.invoiceOrderId = order.id;
-  member.invoiceNumber = published.invoice_number || null;
+  member.invoiceNumber = invoice.invoice_number || null;
   member.invoiceAmountCents = totalCents;
   member.invoiceTaxCents = taxCents;
   member.invoiceDueDate = '2027-01-01';
   member.invoiceScheduledAt = '2027-01-01T10:00:00-10:00';
-  member.invoiceCreatedAt = new Date().toISOString();
-  member.invoiceStatus = published.status;
+  member.invoiceTimezone = invoice.timezone;
+  member.invoiceCreatedAt = member.invoiceCreatedAt || new Date().toISOString();
+  member.invoiceStatus = invoice.status;
   member.invoiceSetupError = null;
   await store.set(memberKey, JSON.stringify(member));
   member.invoicePersisted = true;
-  return published.id;
+  return invoice.id;
 }
-
 async function cancelMugClubInvoice(invoiceId, token) {
   const result = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoiceId), token, { method: 'GET' });
   const invoice = result.invoice || {};
