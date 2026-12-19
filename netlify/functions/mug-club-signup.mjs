@@ -10,6 +10,8 @@ const SQUARE_LOCATION = process.env.SQUARE_LOCATION_ID;
 const VERSION = '2026-12-16';
 const STORE_NAME = 'howzit-mug-club';
 const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
+// Must match the slot loop in square-webhook.mjs and mug-club-availability.mjs.
+const CAPACITY = 15;
 
 function json(statusCode, body) {
   return new Response(JSON.stringify(body), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -57,16 +59,35 @@ export default async function (req) {
     const existingText = await store.get(key);
     if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.', code: 'SIGNUP_EXISTS' });
 
-    stage = 'creating Square customer';
-    const customerResult = await square('/v2/customers', {
-      idempotency_key: 'mcc-' + signupId.replace(/-/g, ''),
-      given_name: firstName,
-      family_name: lastName,
-      email_address: email,
-      reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8),
-      note: 'Howzit Brewing 2027 Mug Club applicant. Customer authorized card storage and one future balance charge on January 1, 2027.'
+    // Stop before anyone is charged when every membership is already claimed.
+    // The webhook still refunds a deposit if the last spot goes while someone
+    // is on the Square page.
+    stage = 'checking membership availability';
+    const claimed = await store.list({ prefix: 'slot/' });
+    if ((claimed.blobs || []).length >= CAPACITY) {
+      return json(409, { error: 'All ' + CAPACITY + ' Mug Club memberships have been claimed.', code: 'SOLD_OUT' });
+    }
+
+    // Reuse the customer's existing Square profile so retries and returning
+    // merch customers do not create duplicates in the Customer Directory.
+    stage = 'looking up Square customer';
+    const searchResult = await square('/v2/customers/search', {
+      limit: 1,
+      query: { filter: { email_address: { exact: email } } }
     });
-    const customerId = customerResult.customer.id;
+    let customerId = searchResult.customers && searchResult.customers[0] && searchResult.customers[0].id;
+    if (!customerId) {
+      stage = 'creating Square customer';
+      const customerResult = await square('/v2/customers', {
+        idempotency_key: 'mcc-' + signupId.replace(/-/g, ''),
+        given_name: firstName,
+        family_name: lastName,
+        email_address: email,
+        reference_id: 'HOWZIT-MUG-CLUB-2027-' + signupId.slice(0, 8),
+        note: 'Howzit Brewing 2027 Mug Club applicant. Customer authorized card storage and one future balance charge on January 1, 2027.'
+      });
+      customerId = customerResult.customer.id;
+    }
     const record = {
       signupId, firstName, lastName, email, customerId,
       status: 'pending_payment',
@@ -93,6 +114,8 @@ export default async function (req) {
       },
       checkout_options: {
         allow_tipping: false,
+        // Howzit has no Square marketing coupons; hide the box so the deposit stays $5.
+        enable_coupon: false,
         accepted_payment_methods: {
           apple_pay: false,
           google_pay: false,

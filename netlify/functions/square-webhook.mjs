@@ -506,7 +506,43 @@ export default async function (req) {
 
     if (Number(payment.amount_money && payment.amount_money.amount) !== 500 ||
         payment.source_type !== 'CARD' || !payment.card_details || payment.card_details.entry_method === 'ON_FILE') {
-      return json(200, { ignored: true, reason: 'Not an eligible Mug Club card deposit' });
+      // The customer paid something for this signup, but not a $5 card deposit
+      // that can be saved for January 1. Never drop it silently: flag the signup
+      // and email Howzit so someone can follow up or refund.
+      try {
+        const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
+        const memberKey = 'member/' + signupId;
+        const raw = await store.get(memberKey);
+        if (!raw) {
+          console.error('Mug Club payment has no signup record', { signupId, paymentId: payment.id });
+          return json(200, { ignored: true, reason: 'Mug Club signup record not found' });
+        }
+        const member = JSON.parse(raw);
+        if (!['pending_payment', 'checkout_creation_failed'].includes(member.status)) {
+          return json(200, { ok: true, alreadyProcessed: true });
+        }
+        const paidAmount = Number(payment.amount_money && payment.amount_money.amount || 0);
+        const reason = 'Payment was ' + money(payment.amount_money) + ' by ' + (payment.source_type || 'unknown method') +
+          (payment.card_details && payment.card_details.entry_method ? ' (' + payment.card_details.entry_method + ')' : '') +
+          '; expected a $5.00 card deposit that Square can save.';
+        member.status = 'payment_needs_review';
+        member.depositPaymentId = payment.id;
+        member.paymentReviewReason = reason;
+        member.updatedAt = new Date().toISOString();
+        await store.set(memberKey, JSON.stringify(member));
+        await notifyMugClubOwner('Howzit Mug Club payment needs review', [
+          member.firstName + ' ' + member.lastName + ' (' + member.email + ')',
+          reason,
+          'No membership spot was reserved, no card was saved and no January 1 invoice was created.',
+          'Square payment: ' + payment.id + (paidAmount ? '' : ' (zero amount)'),
+          'Please contact the customer, then refund or finish the signup by hand in Square.'
+        ].join('\n'), 'mug-club-payment-review-' + payment.id);
+        console.error('Mug Club payment needs review', { signupId, paymentId: payment.id, reason });
+        return json(200, { ok: true, mugClub: true, paymentNeedsReview: true });
+      } catch (error) {
+        console.error('Mug Club payment review flagging failed', { signupId, paymentId: payment.id, message: error.message });
+        return json(500, { error: 'Mug Club payment review flagging failed; Square will retry the webhook' });
+      }
     }
     try {
       const store = getStore({ name: 'howzit-mug-club', consistency: 'strong' });
@@ -601,7 +637,7 @@ export default async function (req) {
             'Deposit payment: ' + payment.id,
             'Square customer: ' + member.customerId,
             'Card: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
-          ].join('\\n');
+          ].join('\n');
           const ownerHtml = [
             '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;line-height:1.6">',
             '<h1 style="font-size:22px;line-height:1.2">New Howzit 2027 Mug Club signup</h1>',

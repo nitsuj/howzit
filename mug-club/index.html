@@ -44,6 +44,8 @@
     .success.show{display:block}
     .signup-form.hidden{display:none}
     .small{font-size:.78rem;opacity:.8;margin-top:12px}
+    .spots{display:inline-block;margin:0 0 6px;padding:4px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--yellow);font-size:.82rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
+    .spots[hidden]{display:none}
     footer{padding:28px 20px;background:var(--ink);color:var(--cream);text-align:center;font-size:.82rem;font-weight:700}
     @media(max-width:760px){main{grid-template-columns:1fr;margin:28px auto 56px}.details{position:static}.field-row{grid-template-columns:1fr}.top{padding:15px 18px}}
   </style>
@@ -77,6 +79,7 @@
     <section class="signup">
       <div id="signup-form" class="signup-form">
         <h2>Sign me up!</h2>
+        <p class="spots" id="spots" hidden></p>
         <form id="mug-form">
           <div class="field-row">
             <div><label for="first-name">First name</label><input id="first-name" name="firstName" autocomplete="given-name" maxlength="80" required></div>
@@ -127,7 +130,7 @@
             showReturnState(result.message || 'Your Mug Club signup is confirmed. Square has your remaining balance scheduled for one-time automatic payment on January 1, 2027.', "You're in.");
             return;
           }
-          if (response.ok && ['invoice_setup_failed', 'invoice_charge_failed', 'invoice_partially_paid', 'refund_needs_review', 'payment_failed', 'card_save_failed', 'sold_out', 'refunded'].includes(result.status)) {
+          if (response.ok && ['invoice_setup_failed', 'invoice_charge_failed', 'invoice_partially_paid', 'refund_needs_review', 'payment_failed', 'payment_needs_review', 'card_save_failed', 'sold_out', 'refunded'].includes(result.status)) {
             showReturnState(result.message || 'We could not complete your Mug Club signup. Please contact Howzit before trying again.', 'Not quite yet.');
             return;
           }
@@ -141,11 +144,40 @@
         }
       }
 
+      const spots = document.getElementById('spots');
+
+      function showSoldOut() {
+        spots.hidden = false;
+        spots.textContent = 'Sold out';
+        button.disabled = true;
+        button.textContent = 'Sold out';
+        status.textContent = 'All 15 Mug Club memberships have been claimed.';
+      }
+
+      // Show how many memberships are left. If this lookup fails, signup still
+      // works: the signup function re-checks availability before checkout.
+      async function loadAvailability() {
+        try {
+          const response = await fetch('/.netlify/functions/mug-club-availability', { cache: 'no-store' });
+          if (!response.ok) return;
+          const result = await response.json();
+          if (result.soldOut) { showSoldOut(); return; }
+          if (typeof result.spotsRemaining === 'number') {
+            spots.hidden = false;
+            spots.textContent = result.spotsRemaining + ' of ' + result.capacity + (result.spotsRemaining === 1 ? ' spot left' : ' spots left');
+          }
+        } catch (error) {
+          console.error('Mug Club availability check failed', error);
+        }
+      }
+
       if (params.get('mug-club') === 'return' && returnId) {
         showReturnState('We’re confirming your $5 deposit and securely saving your card with Square. This usually takes just a moment.', 'Confirming your spot…');
         checkPayment(returnId, 30);
         return;
       }
+
+      loadAvailability();
 
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
@@ -171,6 +203,7 @@
               INVALID_EMAIL: 'Please double-check your email address.',
               INVALID_SIGNUP: 'Please check your signup details and authorization.',
               SIGNUP_EXISTS: 'This signup has already been started. Please return to your original checkout or contact Howzit.',
+              SOLD_OUT: 'Sorry, all 15 Mug Club memberships have been claimed. You have not been charged.',
               CHECKOUT_UNAVAILABLE: 'Checkout is temporarily unavailable. Please contact Howzit.',
               CHECKOUT_FAILED: 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.'
             };
@@ -178,6 +211,7 @@
             console.error('Mug Club signup failed', { code, httpStatus: response.status, reference: result.reference || null });
             status.textContent = messages[code] || 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.';
             if (result.reference) status.textContent += ' Reference: ' + result.reference;
+            if (code === 'SOLD_OUT') { showSoldOut(); return; }
             button.disabled = false;
             return;
           }
