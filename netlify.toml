@@ -5,6 +5,13 @@
 [functions]
   directory = "netlify/functions"
 
+# Send the duplicate Netlify project URL to the canonical site.
+[[redirects]]
+  from = "https://nimble-daifuku-613b4c.netlify.app/*"
+  to = "https://www.howzitbrewing.com/:splat"
+  status = 301
+  force = true
+
 # Netlify serves the public Google Sheet tabs through same-origin proxy routes.
 # Taplist goes through a tiny function so team-facing column names can be forgiving.
 
