@@ -19,12 +19,37 @@ async function mugClubSquare(path, token, options) {
   }));
   const data = await response.json().catch(function () { return {}; });
   if (!response.ok) {
-    const error = new Error('Square API ' + response.status);
+    const details = (data.errors || []).map(function (item) {
+      return [item.code, item.detail, item.field ? '(field: ' + item.field + ')' : ''].filter(Boolean).join(' ');
+    }).join('; ');
+    const error = new Error('Square API ' + response.status + ' on ' + path + (details ? ': ' + details : ''));
     error.status = response.status;
     error.errors = data.errors || [];
     throw error;
   }
   return data;
+}
+
+const PUBLISHED_INVOICE_STATUSES = ['SCHEDULED', 'UNPAID', 'PAID'];
+
+// Square can deliver the same payment webhook twice at once. If another run
+// already published this member's invoice, treat that as success instead of
+// alerting about a failure that did not happen.
+async function recoverPublishedInvoice(store, memberKey, token) {
+  const raw = await store.get(memberKey);
+  if (!raw) return null;
+  const saved = JSON.parse(raw);
+  if (!saved.invoiceId) return null;
+  const result = await mugClubSquare('/v2/invoices/' + encodeURIComponent(saved.invoiceId), token, { method: 'GET' });
+  const invoice = result.invoice || {};
+  if (!PUBLISHED_INVOICE_STATUSES.includes(invoice.status)) return null;
+  saved.status = invoice.status === 'PAID' ? 'complete' : 'invoice_scheduled';
+  saved.invoiceStatus = invoice.status;
+  saved.invoiceNumber = invoice.invoice_number || saved.invoiceNumber || null;
+  saved.invoiceSetupError = null;
+  saved.updatedAt = new Date().toISOString();
+  await store.set(memberKey, JSON.stringify(saved));
+  return saved;
 }
 
 
@@ -114,13 +139,20 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
   }
 
   if (invoice.status === 'DRAFT') {
-    const publishResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoice.id) + '/publish', token, {
-      method: 'POST',
-      body: JSON.stringify({ version: invoice.version, idempotency_key: 'mugclub-publish-' + compactId })
-    });
-    invoice = publishResult.invoice || {};
+    try {
+      const publishResult = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoice.id) + '/publish', token, {
+        method: 'POST',
+        body: JSON.stringify({ version: invoice.version, idempotency_key: 'mugclub-publish-' + compactId })
+      });
+      invoice = publishResult.invoice || {};
+    } catch (publishError) {
+      // A duplicate webhook run may have published it first (version mismatch).
+      const latest = await mugClubSquare('/v2/invoices/' + encodeURIComponent(invoice.id), token, { method: 'GET' });
+      if (!latest.invoice || !PUBLISHED_INVOICE_STATUSES.includes(latest.invoice.status)) throw publishError;
+      invoice = latest.invoice;
+    }
   }
-  if (!invoice.id || !['SCHEDULED', 'UNPAID', 'PAID'].includes(invoice.status)) {
+  if (!invoice.id || !PUBLISHED_INVOICE_STATUSES.includes(invoice.status)) {
     throw new Error('Square did not confirm invoice publication. Status: ' + (invoice.status || 'unknown'));
   }
   member.status = invoice.status === 'PAID' ? 'complete' : 'invoice_scheduled';
@@ -559,6 +591,12 @@ export default async function (req) {
           await createMugClubInvoice(member, signupId, token, store, memberKey);
           return json(200, { ok: true, mugClub: true, slot: member.slot, invoiceScheduled: true });
         } catch (invoiceError) {
+          const recovered = await recoverPublishedInvoice(store, memberKey, token).catch(function () { return null; });
+          if (recovered) {
+            console.log('Mug Club invoice was already scheduled by a duplicate webhook run', { signupId, invoiceId: recovered.invoiceId });
+            return json(200, { ok: true, mugClub: true, slot: recovered.slot, invoiceScheduled: true });
+          }
+          console.error('Mug Club invoice setup failed', { signupId, message: invoiceError.message, errors: invoiceError.errors || [] });
           member.status = 'invoice_setup_failed'; member.invoiceSetupError = invoiceError.message;
           member.invoiceSetupErrorAt = new Date().toISOString();
           await store.set(memberKey, JSON.stringify(member));
@@ -576,7 +614,13 @@ export default async function (req) {
       }
 
       let reservedSlot = null;
-      for (let slot = 1; slot <= 15; slot += 1) {
+      // Reuse a spot this signup already holds (a duplicate webhook run may
+      // have reserved it a moment ago) so one member never takes two spots.
+      const heldSlots = await store.list({ prefix: 'slot/' });
+      for (const entry of heldSlots.blobs || []) {
+        if ((await store.get(entry.key)) === signupId) { reservedSlot = entry.key; break; }
+      }
+      for (let slot = 1; !reservedSlot && slot <= 15; slot += 1) {
         const slotKey = 'slot/' + String(slot).padStart(2, '0');
         const reservation = await store.set(slotKey, signupId, { onlyIfNew: true });
         if (reservation.modified) { reservedSlot = slotKey; break; }
@@ -669,6 +713,12 @@ export default async function (req) {
             });
             return json(200, { ok: true, mugClub: true, slot: member.slot, invoiceScheduled: true });
           }
+          const recovered = await recoverPublishedInvoice(store, memberKey, token).catch(function () { return null; });
+          if (recovered) {
+            console.log('Mug Club invoice was already scheduled by a duplicate webhook run', { signupId, invoiceId: recovered.invoiceId });
+            return json(200, { ok: true, mugClub: true, slot: recovered.slot, invoiceScheduled: true });
+          }
+          console.error('Mug Club invoice setup failed', { signupId, message: cardError.message, errors: cardError.errors || [] });
           member.status = 'invoice_setup_failed'; member.invoiceSetupError = cardError.message;
           member.invoiceSetupErrorAt = new Date().toISOString();
           await store.set(memberKey, JSON.stringify(member));
