@@ -102,6 +102,10 @@
     .visit-wave { position:absolute;left:-10%;right:-10%;bottom:-7%;height:49%;border-top:5px solid var(--ink);background:var(--purple);clip-path:polygon(0 38%,12% 28%,25% 42%,40% 25%,53% 44%,68% 27%,82% 42%,100% 26%,100% 100%,0 100%); }
     #merch { background:var(--yellow); }
     #merch .section-title { color:var(--coral); }
+    .mug-club-promo { max-width:1300px;margin:0 auto 26px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 26px;border:var(--border);border-radius:24px;background:var(--aqua);box-shadow:5px 5px 0 var(--ink); }
+    .mug-club-promo h3 { margin:5px 0 4px;font-family:"Archivo Black",Impact,sans-serif;text-transform:uppercase;letter-spacing:-.04em;line-height:.95;font-size:clamp(2rem,4vw,3.2rem);color:var(--purple); }
+    .mug-club-promo p { margin:0;font-weight:800; }
+    @media (max-width:700px) { .mug-club-promo { align-items:flex-start;flex-direction:column;padding:20px;gap:16px; } .mug-club-promo .button { width:100%;text-align:center; } }
     .merch-shell { max-width:1300px;margin:auto;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(360px,.95fr);border:var(--border);border-radius:28px;background:var(--white);overflow:hidden;box-shadow:var(--shadow); }
     .merch-photo { background:var(--pink);padding:22px;border-right:var(--border);position:relative;min-height:520px;display:grid;place-items:center; }
     .merch-photo img { width:100%;height:100%;max-height:620px;object-fit:cover;border:var(--border);border-radius:20px;background:var(--cream); }
@@ -320,6 +324,14 @@
     <section class="section" id="merch">
       <div class="section-head">
         <h2 class="display section-title">Merch</h2>
+      </div>
+      <div class="mug-club-promo">
+        <div>
+          <div class="eyebrow">Limited to 15 members · 2027</div>
+          <h3>2027 Mug Club</h3>
+          <p>Make yourself at home. Get in on the first 15 memberships.</p>
+        </div>
+        <a class="button alt" href="/mug-club/">Join the Mug Club</a>
       </div>
       <div class="merch-shell">
         <div class="merch-photo">
