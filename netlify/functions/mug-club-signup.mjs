@@ -46,7 +46,6 @@ export default async function (req) {
     return json(400, { error: 'Please complete your name, email and membership authorization.' });
   }
   if (firstName.length > 80 || lastName.length > 80 || email.length > 180) return json(400, { error: 'Some signup information is too long.' });
-  if (clean(body.website)) return json(200, { ok: true });
 
   let store = null;
   const key = 'member/' + signupId;
