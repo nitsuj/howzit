@@ -43,6 +43,8 @@
     .success h2{font:clamp(2.4rem,6vw,4rem)/.95 "Archivo Black",Impact,sans-serif;color:var(--purple);text-transform:uppercase}
     .success.show{display:block}
     .signup-form.hidden{display:none}
+    body.returned .details{display:none}
+    body.returned main{grid-template-columns:1fr;width:min(680px,calc(100% - 32px))}
     .small{font-size:.78rem;opacity:.8;margin-top:12px}
     .card-note{margin:0 0 14px;padding:10px 12px;border:2px dashed var(--ink);border-radius:12px;background:var(--cream);font-size:.82rem;font-weight:700;line-height:1.4}
     .spots{display:inline-block;margin:0 0 6px;padding:4px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--yellow);font-size:.82rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
@@ -118,6 +120,7 @@
       const returnId = params.get('signupId');
 
       function showReturnState(message, heading) {
+        document.body.classList.add('returned');
         signupForm.classList.add('hidden');
         success.classList.add('show');
         success.querySelector('h2').textContent = heading;
