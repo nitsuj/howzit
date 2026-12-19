@@ -166,10 +166,25 @@
             body: JSON.stringify(payload)
           });
           const result = await response.json().catch(function () { return {}; });
-          if (!response.ok || !result.checkoutUrl) throw new Error(result.error || 'We could not start Square checkout. Please try again.');
+          if (!response.ok || !result.checkoutUrl) {
+            const messages = {
+              INVALID_EMAIL: 'Please double-check your email address.',
+              INVALID_SIGNUP: 'Please check your signup details and authorization.',
+              SIGNUP_EXISTS: 'This signup has already been started. Please return to your original checkout or contact Howzit.',
+              CHECKOUT_UNAVAILABLE: 'Checkout is temporarily unavailable. Please contact Howzit.',
+              CHECKOUT_FAILED: 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.'
+            };
+            const code = result.code || 'UNEXPECTED_RESPONSE';
+            console.error('Mug Club signup failed', { code, httpStatus: response.status, reference: result.reference || null });
+            status.textContent = messages[code] || 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.';
+            if (result.reference) status.textContent += ' Reference: ' + result.reference;
+            button.disabled = false;
+            return;
+          }
           window.location.assign(result.checkoutUrl);
         } catch (error) {
-          status.textContent = error.message || 'Something went wrong. Please try again.';
+          console.error('Mug Club signup request failed', error);
+          status.textContent = 'We could not connect to checkout. Please check your connection and try again.';
           button.disabled = false;
         }
       });
