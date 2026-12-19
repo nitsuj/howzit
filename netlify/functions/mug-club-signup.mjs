@@ -13,6 +13,37 @@ const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
 // Must match the slot loop in square-webhook.mjs and mug-club-availability.mjs.
 const CAPACITY = 15;
 
+// Internal heads-up for Howzit when checkout cannot start. Deliberately carries
+// no customer name or email: just when, where it failed and Square's reason.
+async function alertCheckoutFailure(reason, reference) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return;
+  const when = new Date().toLocaleString('en-US', { timeZone: 'Pacific/Honolulu', dateStyle: 'medium', timeStyle: 'short' });
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'mug-club-checkout-failed-' + reference },
+      body: JSON.stringify({
+        from: process.env.MUG_CLUB_FROM_EMAIL || 'Howzit Mug Club <orders@notify.howzitbrewing.com>',
+        to: [process.env.MUG_CLUB_NOTIFY_EMAIL || 'nitsuj@gmail.com'],
+        subject: 'Mug Club checkout failed to start (' + when + ' HST)',
+        text: [
+          'A Mug Club signup could not reach Square checkout.',
+          '',
+          'When: ' + when + ' HST',
+          'Reason: ' + reason,
+          'Reference: ' + reference,
+          '',
+          'The customer saw an error and was not charged. Check Netlify > mug-club-signup logs for this reference.'
+        ].join('\n')
+      })
+    });
+    if (!response.ok) console.error('Mug Club checkout failure alert not sent', { status: response.status });
+  } catch (error) {
+    console.error('Mug Club checkout failure alert not sent', { message: error.message });
+  }
+}
+
 function json(statusCode, body) {
   return new Response(JSON.stringify(body), { status: statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
@@ -34,7 +65,11 @@ async function square(path, body) {
 }
 export default async function (req) {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
-  if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Checkout is temporarily unavailable. Please contact Howzit.', code: 'CHECKOUT_UNAVAILABLE' });
+  if (!SQUARE_TOKEN || !SQUARE_LOCATION) {
+    const reference = crypto.randomUUID();
+    await alertCheckoutFailure('Square access token or location ID is not configured on this Netlify project (' + (req.headers.get('host') || 'unknown host') + ').', reference);
+    return json(503, { error: 'Checkout is temporarily unavailable. Please contact Howzit.', code: 'CHECKOUT_UNAVAILABLE', reference });
+  }
 
   let body;
   try { body = await req.json(); } catch (error) { return json(400, { error: 'We could not read your signup. Please refresh the page and try again.', code: 'INVALID_SIGNUP' }); }
@@ -159,6 +194,10 @@ export default async function (req) {
     const invalidEmail = (error.errors || []).some(function (item) {
       return item.code === 'INVALID_EMAIL_ADDRESS';
     });
+    if (!invalidEmail) {
+      const squareReason = squareDetails.length ? squareDetails.join('; ') : error.message;
+      await alertCheckoutFailure('Failed while ' + stage + ': ' + squareReason, signupId);
+    }
     if (invalidEmail) {
       return json(400, { code: 'INVALID_EMAIL', error: 'Please double-check your email address.', reference: signupId });
     }

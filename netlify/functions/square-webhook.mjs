@@ -671,13 +671,16 @@ export default async function (req) {
 
         const apiKey = process.env.RESEND_API_KEY;
         if (apiKey) {
+          // Count claimed spots for the alert. The slot number is only an internal
+          // label (lowest free spot first), so it is not shown.
+          const claimedNow = ((await store.list({ prefix: 'slot/' })).blobs || []).length;
           const from = process.env.MUG_CLUB_FROM_EMAIL || 'Howzit Mug Club <orders@notify.howzitbrewing.com>';
           const owner = process.env.MUG_CLUB_NOTIFY_EMAIL || 'nitsuj@gmail.com';
           const ownerText = [
             'NEW HOWZIT 2027 MUG CLUB SIGNUP',
             '',
             member.firstName + ' ' + member.lastName + ' <' + member.email + '>',
-            'Place: ' + member.slot + ' of 15',
+            'Spots claimed: ' + claimedNow + ' of 15',
             'Deposit payment: ' + payment.id,
             'Square customer: ' + member.customerId,
             'Card: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
@@ -686,7 +689,7 @@ export default async function (req) {
             '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;line-height:1.6">',
             '<h1 style="font-size:22px;line-height:1.2">New Howzit 2027 Mug Club signup</h1>',
             '<p><strong>' + escapeHtml(member.firstName + ' ' + member.lastName) + '</strong><br>' + escapeHtml(member.email) + '</p>',
-            '<p><strong>Membership:</strong> ' + member.slot + ' of 15<br>',
+            '<p><strong>Spots claimed:</strong> ' + claimedNow + ' of 15<br>',
             '<strong>Deposit payment:</strong> ' + escapeHtml(payment.id) + '<br>',
             '<strong>Square customer:</strong> ' + escapeHtml(member.customerId) + '<br>',
             '<strong>Card:</strong> ' + escapeHtml((card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')) + '</p>',
@@ -698,7 +701,7 @@ export default async function (req) {
             body: JSON.stringify({
               from: from,
               to: [owner],
-              subject: 'New Howzit Mug Club 2027 signup (' + member.slot + ' of 15)',
+              subject: 'New Howzit Mug Club 2027 signup (' + claimedNow + ' of 15 claimed)',
               text: ownerText,
               html: ownerHtml
             })
