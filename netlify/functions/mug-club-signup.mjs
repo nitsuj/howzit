@@ -32,20 +32,20 @@ async function square(path, body) {
 }
 export default async function (req) {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
-  if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Mug Club Square credentials are not configured yet.' });
+  if (!SQUARE_TOKEN || !SQUARE_LOCATION) return json(503, { error: 'Checkout is temporarily unavailable. Please contact Howzit.', code: 'CHECKOUT_UNAVAILABLE' });
 
   let body;
-  try { body = await req.json(); } catch (error) { return json(400, { error: 'Invalid signup request.' }); }
+  try { body = await req.json(); } catch (error) { return json(400, { error: 'We could not read your signup. Please refresh the page and try again.', code: 'INVALID_SIGNUP' }); }
 
   const signupId = clean(body.signupId);
   const firstName = clean(body.firstName);
   const lastName = clean(body.lastName);
   const email = clean(body.email).toLowerCase();
-  if (!/^[0-9a-f-]{36}$/i.test(signupId) || !firstName || !lastName ||
-      !/^\S+@\S+\.\S+$/.test(email) || body.consent !== true) {
-    return json(400, { error: 'Please complete your name, email and membership authorization.' });
+  if (!/^\S+@\S+\.\S+$/.test(email)) return json(400, { error: 'Please double-check your email address.', code: 'INVALID_EMAIL' });
+  if (!/^[0-9a-f-]{36}$/i.test(signupId) || !firstName || !lastName || body.consent !== true) {
+    return json(400, { error: 'Please complete your name and membership authorization.', code: 'INVALID_SIGNUP' });
   }
-  if (firstName.length > 80 || lastName.length > 80 || email.length > 180) return json(400, { error: 'Some signup information is too long.' });
+  if (firstName.length > 80 || lastName.length > 80 || email.length > 180) return json(400, { error: 'Please shorten your name or email address and try again.', code: 'INVALID_SIGNUP' });
 
   let store = null;
   const key = 'member/' + signupId;
@@ -55,7 +55,7 @@ export default async function (req) {
 
     stage = 'checking for an existing signup';
     const existingText = await store.get(key);
-    if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.' });
+    if (existingText) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.', code: 'SIGNUP_EXISTS' });
 
     stage = 'creating Square customer';
     const customerResult = await square('/v2/customers', {
@@ -81,7 +81,7 @@ export default async function (req) {
 
     stage = 'saving the signup record';
     const saved = await store.set(key, JSON.stringify(record), { onlyIfNew: true });
-    if (!saved.modified) return json(409, { error: 'This signup has already been started. Please try your original checkout.' });
+    if (!saved.modified) return json(409, { error: 'This signup has already been started. Please return to your original checkout or contact Howzit.', code: 'SIGNUP_EXISTS' });
 
     stage = 'creating Square-hosted payment link';
     const linkResult = await square('/v2/online-checkout/payment-links', {
@@ -133,8 +133,16 @@ export default async function (req) {
         console.error('Mug Club signup cleanup failed', { signupId, message: cleanupError.message });
       }
     }
+    const invalidEmail = (error.errors || []).some(function (item) {
+      return item.code === 'INVALID_EMAIL_ADDRESS';
+    });
+    if (invalidEmail) {
+      return json(400, { code: 'INVALID_EMAIL', error: 'Please double-check your email address.', reference: signupId });
+    }
     return json(502, {
-      error: 'Checkout failed while ' + stage + ': ' + (squareDetails.length ? squareDetails.join('; ') : (error.message || 'Unknown error'))
+      code: 'CHECKOUT_FAILED',
+      error: 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.',
+      reference: signupId
     });
   }
 }
