@@ -614,18 +614,21 @@ export default async function (req) {
       }
 
       let reservedSlot = null;
+      // Invite-list members (private invite link) are outside the 15 public
+      // spots: they never reserve a slot and are never refunded as sold out.
+      const invited = member.invited === true;
       // Reuse a spot this signup already holds (a duplicate webhook run may
       // have reserved it a moment ago) so one member never takes two spots.
-      const heldSlots = await store.list({ prefix: 'slot/' });
+      const heldSlots = invited ? { blobs: [] } : await store.list({ prefix: 'slot/' });
       for (const entry of heldSlots.blobs || []) {
         if ((await store.get(entry.key)) === signupId) { reservedSlot = entry.key; break; }
       }
-      for (let slot = 1; !reservedSlot && slot <= 15; slot += 1) {
+      for (let slot = 1; !invited && !reservedSlot && slot <= 15; slot += 1) {
         const slotKey = 'slot/' + String(slot).padStart(2, '0');
         const reservation = await store.set(slotKey, signupId, { onlyIfNew: true });
         if (reservation.modified) { reservedSlot = slotKey; break; }
       }
-      if (!reservedSlot) {
+      if (!reservedSlot && !invited) {
         await mugClubSquare('/v2/refunds', token, {
           method: 'POST',
           body: JSON.stringify({
@@ -659,7 +662,7 @@ export default async function (req) {
         const card = cardResult.card || {};
         if (!card.id) throw new Error('Square did not return a saved card ID');
         member.status = 'paid';
-        member.slot = Number(reservedSlot.slice(-2));
+        member.slot = reservedSlot ? Number(reservedSlot.slice(-2)) : null;
         member.cardId = card.id;
         member.cardLast4 = card.last_4 || null;
         member.cardBrand = card.card_brand || null;
@@ -680,7 +683,7 @@ export default async function (req) {
             'NEW HOWZIT 2027 MUG CLUB SIGNUP',
             '',
             member.firstName + ' ' + member.lastName + ' <' + member.email + '>',
-            'Spots claimed: ' + claimedNow + ' of 15',
+            invited ? 'Invite list member (not counted in the 15 public spots; ' + claimedNow + ' of 15 public spots claimed)' : 'Spots claimed: ' + claimedNow + ' of 15',
             'Deposit payment: ' + payment.id,
             'Square customer: ' + member.customerId,
             'Card: ' + (card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')
@@ -689,7 +692,7 @@ export default async function (req) {
             '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#222;line-height:1.6">',
             '<h1 style="font-size:22px;line-height:1.2">New Howzit 2027 Mug Club signup</h1>',
             '<p><strong>' + escapeHtml(member.firstName + ' ' + member.lastName) + '</strong><br>' + escapeHtml(member.email) + '</p>',
-            '<p><strong>Spots claimed:</strong> ' + claimedNow + ' of 15<br>',
+            (invited ? '<p><strong>Invite list member</strong> (not counted in the 15 public spots)<br>' : '<p><strong>Spots claimed:</strong> ' + claimedNow + ' of 15<br>'),
             '<strong>Deposit payment:</strong> ' + escapeHtml(payment.id) + '<br>',
             '<strong>Square customer:</strong> ' + escapeHtml(member.customerId) + '<br>',
             '<strong>Card:</strong> ' + escapeHtml((card.card_brand || 'Card') + ' ending ' + (card.last_4 || 'unknown')) + '</p>',
@@ -701,7 +704,7 @@ export default async function (req) {
             body: JSON.stringify({
               from: from,
               to: [owner],
-              subject: 'New Howzit Mug Club 2027 signup (' + claimedNow + ' of 15 claimed)',
+              subject: invited ? 'New Howzit Mug Club 2027 signup (invite list)' : 'New Howzit Mug Club 2027 signup (' + claimedNow + ' of 15 claimed)',
               text: ownerText,
               html: ownerHtml
             })
@@ -746,7 +749,7 @@ export default async function (req) {
               reason: 'Mug Club card could not be saved for the January 1 balance payment'
             })
           });
-          await store.delete(reservedSlot);
+          if (reservedSlot) await store.delete(reservedSlot);
           member.status = 'card_save_failed';
           member.depositPaymentId = payment.id;
           member.updatedAt = new Date().toISOString();

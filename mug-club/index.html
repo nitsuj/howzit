@@ -117,6 +117,8 @@
       const signupForm = document.getElementById('signup-form');
       const success = document.getElementById('success');
       const params = new URLSearchParams(window.location.search);
+      // Private invite link: /mug-club/?invite=CODE (not counted in the 15).
+      const inviteCode = (params.get('invite') || '').trim();
       const returnId = params.get('signupId');
 
       function showReturnState(message, heading) {
@@ -162,6 +164,11 @@
       // Show how many memberships are left. If this lookup fails, signup still
       // works: the signup function re-checks availability before checkout.
       async function loadAvailability() {
+        if (inviteCode) {
+          spots.hidden = false;
+          spots.textContent = 'Invite list';
+          return;
+        }
         try {
           const response = await fetch('/.netlify/functions/mug-club-availability', { cache: 'no-store' });
           if (!response.ok) return;
@@ -197,6 +204,7 @@
             email: document.getElementById('email').value.trim(),
             consent: true
           };
+          if (inviteCode) payload.invite = inviteCode;
           const response = await fetch('/.netlify/functions/mug-club-signup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -209,6 +217,7 @@
               INVALID_SIGNUP: 'Please check your signup details and authorization.',
               SIGNUP_EXISTS: 'This signup has already been started. Please return to your original checkout or contact Howzit.',
               SOLD_OUT: 'Sorry, all 15 Mug Club memberships have been claimed. You have not been charged.',
+              INVALID_INVITE: 'That invite link is not valid. Please check the link Howzit sent you, or contact Howzit.',
               CHECKOUT_UNAVAILABLE: 'Checkout is temporarily unavailable. Please contact Howzit.',
               CHECKOUT_FAILED: 'We could not start Square checkout. Please try again, or contact Howzit if the problem continues.'
             };

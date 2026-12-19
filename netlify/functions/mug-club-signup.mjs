@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fetch from 'node-fetch';
 import { getStore } from '@netlify/blobs';
 
@@ -12,6 +13,15 @@ const STORE_NAME = 'howzit-mug-club';
 const PAYMENT_NOTE_PREFIX = 'HOWZIT-MUG-CLUB-2027:';
 // Must match the slot loop in square-webhook.mjs and mug-club-availability.mjs.
 const CAPACITY = 15;
+// Private invite link (/mug-club/?invite=CODE) for the pre-existing interest
+// list. The code lives only in the Netlify env var, never in this public repo.
+const INVITE_CODE = String(process.env.MUG_CLUB_INVITE_CODE || '').trim();
+function isValidInvite(value) {
+  const given = String(value || '').trim();
+  if (!INVITE_CODE || !given) return false;
+  const a = Buffer.from(given), b = Buffer.from(INVITE_CODE);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 // Internal heads-up for Howzit when checkout cannot start. Deliberately carries
 // no customer name or email: just when, where it failed and Square's reason.
@@ -84,6 +94,11 @@ export default async function (req) {
   }
   if (firstName.length > 80 || lastName.length > 80 || email.length > 180) return json(400, { error: 'Please shorten your name or email address and try again.', code: 'INVALID_SIGNUP' });
 
+  const invited = body.invite ? isValidInvite(body.invite) : false;
+  if (body.invite && !invited) {
+    return json(403, { error: 'That invite link is not valid. Please check the link Howzit sent you, or contact Howzit.', code: 'INVALID_INVITE' });
+  }
+
   let store = null;
   const key = 'member/' + signupId;
   let stage = 'initializing signup storage';
@@ -98,7 +113,7 @@ export default async function (req) {
     // The webhook still refunds a deposit if the last spot goes while someone
     // is on the Square page.
     stage = 'checking membership availability';
-    const claimed = await store.list({ prefix: 'slot/' });
+    const claimed = invited ? { blobs: [] } : await store.list({ prefix: 'slot/' });
     if ((claimed.blobs || []).length >= CAPACITY) {
       return json(409, { error: 'All ' + CAPACITY + ' Mug Club memberships have been claimed.', code: 'SOLD_OUT' });
     }
@@ -132,7 +147,8 @@ export default async function (req) {
       annualChargeDate: '2027-01-01',
       consentTextVersion: 'mug-club-2027-v2-hosted-checkout',
       consentedAt: new Date().toISOString(),
-      consent: true
+      consent: true,
+      invited
     };
 
     stage = 'saving the signup record';
