@@ -112,7 +112,8 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
     const invoiceResult = await mugClubSquare('/v2/invoices', token, {
       method: 'POST',
       body: JSON.stringify({
-        idempotency_key: 'mugclub-invoice-' + compactId,
+        // v2 key: the request body changed when invoice_number was added.
+        idempotency_key: 'mugclub-invoice-v2-' + compactId,
         invoice: {
           location_id: process.env.SQUARE_LOCATION_ID,
           order_id: order.id,
@@ -123,6 +124,9 @@ async function createMugClubInvoice(member, signupId, token, store, memberKey) {
           accepted_payment_methods: { card: true, square_gift_card: false, bank_account: false,
             buy_now_pay_later: false, cash_app_pay: false },
           scheduled_at: '2027-01-01T10:00:00-10:00',
+          // Our own unique number. Left blank, Square picks the next number in the
+          // location's sequence, which can collide with a manually numbered invoice.
+          invoice_number: 'MC2027-' + compactId.slice(0, 12).toUpperCase(),
           title: 'Howzit Mug Club 2027',
           description: 'Remaining membership balance: $495.00 plus Honolulu GET at 4.712%. One-time automatic card payment scheduled for January 1, 2027.',
           sale_or_service_date: '2027-01-01',
