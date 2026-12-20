@@ -590,6 +590,21 @@ export default async function (req) {
         return json(200, { ok: true, alreadyProcessed: true });
       }
       if (!member.customerId) throw new Error('Mug Club customer profile is missing');
+
+      // Square sometimes delivers the same payment twice at the same moment.
+      // Only one delivery may process a signup at a time; a second one gets a
+      // non-2xx reply so Square retries it later, after the first has finished.
+      const lockKey = 'lock/' + signupId;
+      const lockTaken = await store.set(lockKey, String(Date.now()), { onlyIfNew: true });
+      if (!lockTaken.modified) {
+        const lockedAt = Number(await store.get(lockKey)) || 0;
+        if (Date.now() - lockedAt < 120000) {
+          console.log('Mug Club payment already being processed by another delivery', { signupId, paymentId: payment.id });
+          return json(409, { retryLater: true, reason: 'This payment is already being processed' });
+        }
+        // A stale lock (a run that crashed over two minutes ago): take it over.
+        await store.set(lockKey, String(Date.now()));
+      }
       if (member.cardId && ['paid', 'invoice_setup_failed'].includes(member.status)) {
         try {
           await createMugClubInvoice(member, signupId, token, store, memberKey);
