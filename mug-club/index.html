@@ -46,7 +46,8 @@
     body.returned .details{display:none}
     body.returned main{grid-template-columns:1fr;width:min(680px,calc(100% - 32px))}
     .small{font-size:.78rem;opacity:.8;margin-top:12px}
-    .card-note{margin:0 0 14px;padding:10px 12px;border:2px dashed var(--ink);border-radius:12px;background:var(--cream);font-size:.82rem;font-weight:700;line-height:1.4}
+    .card-note{margin:0 0 16px;padding:14px 16px;border:3px solid var(--ink);border-radius:14px;background:var(--coral);color:var(--ink);font-size:.95rem;font-weight:800;line-height:1.4;box-shadow:4px 4px 0 var(--ink)}
+    .card-note .card-note-title{display:block;font:1.05rem "Archivo Black",Impact,sans-serif;text-transform:uppercase;letter-spacing:-.01em;margin-bottom:4px}
     .spots{display:inline-block;margin:0 0 6px;padding:4px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--yellow);font-size:.82rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
     .spots[hidden]{display:none}
     footer{padding:28px 20px;background:var(--ink);color:var(--cream);text-align:center;font-size:.82rem;font-weight:700}
@@ -94,7 +95,7 @@
             <input id="authorize" type="checkbox" required>
             <label for="authorize">I authorize Howzit Brewing to securely save this card with Square and charge it one time on January 1, 2027 for the remaining $495 membership balance plus applicable taxes. I understand the $5 deposit paid today is credited toward the $500 membership fee, and this membership does not automatically renew.</label>
           </div>
-          <p class="card-note"><strong>Heads up:</strong> on the next page, type in your card number. Due to a Square bug, cards saved in a Square Pay account can't be stored for the January 1 payment.</p>
+          <p class="card-note" role="note"><span class="card-note-title">⚠️ Do not use a saved Square Pay card</span>On the next page, <u>type in your card number</u>. Due to a Square bug, cards saved in a Square Pay account can't be stored for the January 1 payment, and your signup won't go through.</p>
           <button class="submit" id="submit-button" type="submit">Continue to secure $5 checkout</button>
           <p class="status" id="status" role="status" aria-live="polite"></p>
           <p class="small">Your $5 deposit is processed by Square. Your card is saved securely by Square for the one-time January 1 balance payment; Howzit never sees or stores your full card number or card details.</p>

@@ -159,7 +159,9 @@ export default async function (req) {
     const linkResult = await square('/v2/online-checkout/payment-links', {
       idempotency_key: 'mcl-' + signupId.replace(/-/g, ''),
       quick_pay: {
-        name: 'Howzit 2027 Mug Club — $5 Deposit',
+        // Square's checkout page shows this title at the top; it is the only text
+        // we control there, so it carries the Square Pay warning too.
+        name: 'Mug Club $5 Deposit — TYPE IN YOUR CARD (do not use a saved Square Pay card)',
         price_money: { amount: 500, currency: 'USD' },
         location_id: SQUARE_LOCATION
       },
