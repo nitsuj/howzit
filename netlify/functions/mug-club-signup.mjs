@@ -161,7 +161,7 @@ export default async function (req) {
       quick_pay: {
         // Square's checkout page shows this title at the top; it is the only text
         // we control there, so it carries the Square Pay warning too.
-        name: 'Mug Club $5 Deposit — TYPE IN YOUR CARD (do not use a saved Square Pay card)',
+        name: 'Mug Club $5 Deposit — Due to a Square bug, TYPE IN YOUR CARD (do not use a saved Square Pay card)',
         price_money: { amount: 500, currency: 'USD' },
         location_id: SQUARE_LOCATION
       },
